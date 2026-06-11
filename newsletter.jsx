@@ -976,11 +976,92 @@ export default function Newsletter() {
     reader.readAsArrayBuffer(file);
   }, []);
 
-  const handleExport = useCallback(() => {
+  // pdf export: cycle through every section, screenshot each, stitch into one PDF
+  const handleExport = useCallback(async () => {
+    if (!excelData) return;
     setExporting(true);
-    // Give React time to render the hidden full-report div before printing
-    setTimeout(() => { window.print(); setExporting(false); }, 600);
-  }, []);
+
+    try {
+      // Dynamically load html2canvas and jsPDF from CDN
+      await Promise.all([
+        new Promise((res, rej) => {
+          if (window.html2canvas) return res();
+          const s = document.createElement("script");
+          s.src = "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js";
+          s.onload = res; s.onerror = rej;
+          document.head.appendChild(s);
+        }),
+        new Promise((res, rej) => {
+          if (window.jspdf) return res();
+          const s = document.createElement("script");
+          s.src = "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js";
+          s.onload = res; s.onerror = rej;
+          document.head.appendChild(s);
+        }),
+      ]);
+
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+      const pdfW = pdf.internal.pageSize.getWidth();   // 297mm
+      const pdfH = pdf.internal.pageSize.getHeight();  // 210mm
+
+      const sectionIds = ["leaders", "well", "better", "market", "operations", "goals"];
+      const contentEl = document.getElementById("main-content-area");
+
+      for (let i = 0; i < sectionIds.length; i++) {
+        // Switch section and wait for React + Recharts to paint
+        setActive(sectionIds[i]);
+        await new Promise(r => setTimeout(r, 900));
+
+        const canvas = await window.html2canvas(contentEl, {
+          scale: 2,
+          useCORS: true,
+          allowTaint: true,
+          backgroundColor: "#ffffff",
+          logging: false,
+          width: contentEl.scrollWidth,
+          height: contentEl.scrollHeight,
+          windowWidth: contentEl.scrollWidth,
+          windowHeight: contentEl.scrollHeight,
+        });
+
+        const imgData = canvas.toDataURL("image/jpeg", 0.92);
+        const imgW = pdfW;
+        const imgH = (canvas.height * imgW) / canvas.width;
+
+        if (i > 0) pdf.addPage();
+
+        // If content is taller than one page, tile it across pages
+        if (imgH <= pdfH) {
+          pdf.addImage(imgData, "JPEG", 0, 0, imgW, imgH);
+        } else {
+          // Multi-page tiling for long sections
+          let yOffset = 0;
+          let pageCount = 0;
+          while (yOffset < imgH) {
+            if (pageCount > 0) pdf.addPage();
+            const sliceH = Math.min(pdfH, imgH - yOffset);
+            // Crop the canvas slice
+            const sliceCanvas = document.createElement("canvas");
+            const ratio = canvas.width / imgW;
+            sliceCanvas.width = canvas.width;
+            sliceCanvas.height = sliceH * ratio;
+            const ctx = sliceCanvas.getContext("2d");
+            ctx.drawImage(canvas, 0, yOffset * ratio, canvas.width, sliceH * ratio, 0, 0, canvas.width, sliceH * ratio);
+            pdf.addImage(sliceCanvas.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, imgW, sliceH);
+            yOffset += sliceH;
+            pageCount++;
+          }
+        }
+      }
+
+      pdf.save(`${dsaName}_Newsletter_June2026.pdf`);
+    } catch (err) {
+      alert("PDF export failed: " + err.message);
+    } finally {
+      setExporting(false);
+    }
+  }, [excelData, dsaName]);
 
   const renderSection = () => {
     if (!excelData) return null;
@@ -1002,17 +1083,6 @@ export default function Newsletter() {
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: 'Inter', sans-serif; background: #F1F5F9; }
-        .full-report-print { display: none; }
-        @media print {
-          .no-print { display: none !important; }
-          .print-wrap { display: none !important; }
-          .full-report-print { display: block !important; }
-          body { background: #fff !important; font-size: 11px !important; }
-          * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
-          @page { margin: 10mm; size: A4 landscape; }
-          .print-section { page-break-after: always; break-after: page; padding: 20px 28px; background: #fff; }
-          .print-section:last-child { page-break-after: avoid; break-after: avoid; }
-        }
       `}</style>
 
       <div style={{ display: "flex", minHeight: "100vh" }}>
@@ -1062,93 +1132,10 @@ export default function Newsletter() {
               {loading ? "⏳ Loading..." : "📂 Upload Excel"}
             </button>
             <button onClick={handleExport} disabled={!excelData || exporting} style={{ width: "100%", padding: "9px 0", borderRadius: 7, background: excelData ? "linear-gradient(135deg,#E8A020,#F59E0B)" : "rgba(255,255,255,0.1)", border: "none", color: excelData ? "#0F2744" : "#94A3B8", fontSize: 12, fontWeight: 700, cursor: excelData ? "pointer" : "not-allowed" }}>
-              {exporting ? "⏳ Exporting..." : "📄 Export PDF"}
+              {exporting ? "⏳ Building PDF..." : "📄 Export Full PDF"}
             </button>
           </div>
         </div>
-
-        {/* FULL REPORT — hidden on screen, shown only on print — all 6 sections */}
-        {excelData && (
-          <div className="full-report-print">
-            {/* Cover banner */}
-            <div style={{ background: "linear-gradient(135deg,#1A3A5C,#0F2744)", padding: "28px 36px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <div>
-                <div style={{ fontSize: 11, color: "#94A3B8", textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: 6 }}>DSA Performance Newsletter</div>
-                <div style={{ fontSize: 28, fontWeight: 900, color: "#fff" }}>{dsaName}</div>
-                <div style={{ fontSize: 14, color: "#E8A020", marginTop: 4, fontWeight: 600 }}>Q4 FY'26 + Q1 FY'27 — Jan to May 2026 • 6-Month Review</div>
-              </div>
-              <div style={{ textAlign: "right" }}>
-                {BRAND.logo
-                  ? <img src={BRAND.logo} alt="Logo" style={{ height: 48, marginBottom: 8 }} />
-                  : <div style={{ width: 56, height: 56, borderRadius: 12, background: "linear-gradient(135deg,#E8A020,#F59E0B)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, fontWeight: 900, color: "#1A3A5C", marginLeft: "auto", marginBottom: 8 }}>U</div>
-                }
-                <div style={{ fontSize: 12, color: "#94A3B8" }}>June 2026 Edition</div>
-                <div style={{ fontSize: 11, color: "#64748B", marginTop: 2 }}>Prepared for: {dsaName}</div>
-              </div>
-            </div>
-
-            {/* Section 1 */}
-            <div className="print-section">
-              <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", background: "#F8FAFC", borderLeft: "4px solid #E8A020", borderRadius: "0 6px 6px 0", marginBottom: 16 }}>
-                <span style={{ fontSize: 14 }}>✉️</span>
-                <span style={{ fontSize: 13, fontWeight: 800, color: "#1A3A5C" }}>Section 1 — From the Leader's Desk</span>
-              </div>
-              <LeadersDeskSection dsaName={dsaName} data={excelData} />
-            </div>
-
-            {/* Section 2 */}
-            <div className="print-section">
-              <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", background: "#F0FDF4", borderLeft: "4px solid #16A34A", borderRadius: "0 6px 6px 0", marginBottom: 16 }}>
-                <span style={{ fontSize: 14 }}>🏆</span>
-                <span style={{ fontSize: 13, fontWeight: 800, color: "#166534" }}>Section 2 — What Went Well</span>
-              </div>
-              <WhatWentWellSection data={excelData} />
-            </div>
-
-            {/* Section 3 */}
-            <div className="print-section">
-              <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", background: "#FFF1F2", borderLeft: "4px solid #DC2626", borderRadius: "0 6px 6px 0", marginBottom: 16 }}>
-                <span style={{ fontSize: 14 }}>⚠️</span>
-                <span style={{ fontSize: 13, fontWeight: 800, color: "#991B1B" }}>Section 3 — What Could Be Better</span>
-              </div>
-              <WhatCouldBeBetterSection data={excelData} />
-            </div>
-
-            {/* Section 4 */}
-            <div className="print-section">
-              <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", background: "#F5F3FF", borderLeft: "4px solid #7C3AED", borderRadius: "0 6px 6px 0", marginBottom: 16 }}>
-                <span style={{ fontSize: 14 }}>📊</span>
-                <span style={{ fontSize: 13, fontWeight: 800, color: "#5B21B6" }}>Section 4 — Disbursal Market Share & Growth</span>
-              </div>
-              <DisbursalMarketSection data={excelData} />
-            </div>
-
-            {/* Section 5 */}
-            <div className="print-section">
-              <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", background: "#EFF6FF", borderLeft: "4px solid #0EA5E9", borderRadius: "0 6px 6px 0", marginBottom: 16 }}>
-                <span style={{ fontSize: 14 }}>🗺️</span>
-                <span style={{ fontSize: 13, fontWeight: 800, color: "#0369A1" }}>Section 5 — Visits, Logins, Disbursals & Locations</span>
-              </div>
-              <OperationsSection data={excelData} />
-            </div>
-
-            {/* Section 6 */}
-            <div className="print-section">
-              <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", background: "#F0FDF4", borderLeft: "4px solid #16A34A", borderRadius: "0 6px 6px 0", marginBottom: 16 }}>
-                <span style={{ fontSize: 14 }}>🎯</span>
-                <span style={{ fontSize: 13, fontWeight: 800, color: "#166534" }}>Section 6 — Goals for June & FY'27 Outlook</span>
-              </div>
-              <GoalsSection data={excelData} />
-            </div>
-
-            {/* Footer */}
-            <div style={{ padding: "16px 28px", background: "#0F2744", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <div style={{ fontSize: 11, color: "#64748B" }}>Confidential — For internal use only</div>
-              <div style={{ fontSize: 11, color: "#94A3B8" }}>{dsaName} • June 2026 Newsletter • Q4 FY'26 + Q1 FY'27</div>
-              <div style={{ fontSize: 11, color: "#64748B" }}>Prepared by: Business Intelligence Team</div>
-            </div>
-          </div>
-        )}
 
         {/* MAIN */}
         <div className="print-wrap" style={{ marginLeft: 220, flex: 1 }}>
@@ -1162,7 +1149,7 @@ export default function Newsletter() {
             <div style={{ fontSize: 11, color: "#94A3B8" }}>Jan–May 2026 data scope</div>
           </div>
 
-          <div className="print-area" style={{ padding: "24px 28px", maxWidth: 1140, margin: "0 auto" }}>
+          <div id="main-content-area" style={{ padding: "24px 28px", maxWidth: 1140, margin: "0 auto", background: "#F1F5F9" }}>
             {!excelData ? (
               <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: "70vh", textAlign: "center" }}>
                 <div style={{ width: 90, height: 90, borderRadius: "50%", background: "linear-gradient(135deg,#EFF6FF,#DBEAFE)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 36, marginBottom: 20 }}>📊</div>
