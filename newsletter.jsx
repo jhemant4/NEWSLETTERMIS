@@ -3,18 +3,11 @@ import * as XLSX from "xlsx";
 import {
   BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid,
   Tooltip, Legend, ResponsiveContainer, ComposedChart, Area,
-  RadialBarChart, RadialBar, Cell, PieChart, Pie
+  Cell, PieChart, Pie, LabelList
 } from "recharts";
 
-// ─── BRAND CONFIG (swap logo URL and testimonial here monthly) ────────────────
-const BRAND = {
-  logo: null, // Set to a URL string to show logo, e.g. "https://..."
-  primaryColor: "#1A3A5C",
-  accentColor: "#E8A020",
-  successColor: "#16A34A",
-  warningColor: "#DC2626",
-  dsaName: "",
-};
+// ─── BRAND CONFIG ─────────────────────────────────────────────────────────────
+const BRAND = { logo: null };
 
 const CBO_TESTIMONIAL = {
   name: "Syed Imtiaz Ahmed",
@@ -31,892 +24,940 @@ Together, we are building something that will define the next chapter of this or
   month: "June 2026",
 };
 
-// ─── 6-MONTH SCOPE: Q4 FY26 (Jan/Feb/Mar) + Q1 FY27 (Apr/May) ───────────────
-const SIX_MONTHS = ["Jan", "Feb", "Mar", "Apr'26", "May'26"];
-const SIX_MONTHS_LABELS = ["Jan '26", "Feb '26", "Mar '26", "Apr '26", "May '26"];
-const SIX_MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May"];
-
-// ─── PARSE EXCEL ─────────────────────────────────────────────────────────────
+// ─── PARSE EXCEL ──────────────────────────────────────────────────────────────
 function parseExcel(buffer) {
   const wb = XLSX.read(buffer, { type: "array" });
   const data = {};
 
-  // AOP and Contest
   const aopWs = wb.Sheets["AOP and Contest Update"];
   if (aopWs) {
     const rows = XLSX.utils.sheet_to_json(aopWs, { header: 1, defval: null });
-    const dsaName = rows[3]?.[0] || "DSA Partner";
-    const fy26 = { aop1: rows[3]?.[1], aop2: rows[3]?.[2], actual: rows[3]?.[3] };
-    const jfm = { k1: rows[8]?.[1], k2: rows[8]?.[2], actual: rows[8]?.[3] };
-    const shikhar = { k1: rows[8]?.[6], k2: rows[8]?.[7], actual: rows[8]?.[8] };
-    const fy27ytd = { apr: rows[13]?.[1], may: rows[13]?.[2], ytd: rows[13]?.[3] };
-    const aopBudget = { aop1: rows[14]?.[1], aop2: rows[14]?.[2] };
-    data.aop = { dsaName, fy26, jfm, shikhar, fy27ytd, aopBudget };
+    data.aop = {
+      dsaName: rows[3]?.[0] || "DSA Partner",
+      fy26: { aop1: rows[3]?.[1], aop2: rows[3]?.[2], actual: rows[3]?.[3] },
+      jfm: { k1: rows[8]?.[1], k2: rows[8]?.[2], actual: rows[8]?.[3] },
+      shikhar: { k1: rows[8]?.[6], k2: rows[8]?.[7], actual: rows[8]?.[8] },
+      fy27ytd: { apr: rows[13]?.[1], may: rows[13]?.[2], ytd: rows[13]?.[3] },
+      aopBudget: { aop1: rows[14]?.[1], aop2: rows[14]?.[2] },
+    };
   }
 
-  // Business Heads
   const bhWs = wb.Sheets["DSA Business Heads"];
   if (bhWs) {
     const rows = XLSX.utils.sheet_to_json(bhWs, { header: 1, defval: null });
     const heads = [];
     for (let i = 1; i < rows.length; i++) {
-      if (rows[i][0] && typeof rows[i][0] === "string" && rows[i][3]) {
+      if (rows[i][0] && typeof rows[i][0] === "string" && rows[i][3])
         heads.push({ name: rows[i][0], hl: rows[i][1] || 0, msme: rows[i][2] || 0, total: rows[i][3] });
-      }
     }
     data.businessHeads = heads;
   }
 
-  // Biz Trend — extract 6 months
   const btWs = wb.Sheets["Biz Trend"];
   if (btWs) {
     const rows = XLSX.utils.sheet_to_json(btWs, { header: 1, defval: null });
-    const monthMap = {};
-    for (let i = 2; i < rows.length; i++) {
-      if (rows[i][0]) monthMap[rows[i][0]] = { fy25: rows[i][1], fy26: rows[i][2], fy27: rows[i][3] };
-    }
-    // Q4 FY26: Jan, Feb, Mar (fy26 column) | Q1 FY27: Apr, May (fy27 column)
+    const mm = {};
+    for (let i = 2; i < rows.length; i++) if (rows[i][0]) mm[rows[i][0]] = { fy26: rows[i][2], fy27: rows[i][3] };
     data.bizTrend = [
-      { month: "Jan '26", value: monthMap["Jan"]?.fy26 || 0 },
-      { month: "Feb '26", value: monthMap["Feb"]?.fy26 || 0 },
-      { month: "Mar '26", value: monthMap["Mar"]?.fy26 || 0 },
-      { month: "Apr '26", value: monthMap["Apr"]?.fy27 || 0 },
-      { month: "May '26", value: monthMap["May"]?.fy27 || 0 },
+      { month: "Jan", value: +(mm["Jan"]?.fy26 || 0).toFixed(1) },
+      { month: "Feb", value: +(mm["Feb"]?.fy26 || 0).toFixed(1) },
+      { month: "Mar", value: +(mm["Mar"]?.fy26 || 0).toFixed(1) },
+      { month: "Apr", value: +(mm["Apr"]?.fy27 || 0).toFixed(1) },
+      { month: "May", value: +(mm["May"]?.fy27 || 0).toFixed(1) },
     ];
   }
 
-  // Growth in HL and LAP — 6 months
   const growthWs = wb.Sheets["Growth in HL and LAP"];
   if (growthWs) {
     const rows = XLSX.utils.sheet_to_json(growthWs, { header: 1, defval: null });
-    const monthMap = {};
-    for (let i = 2; i < rows.length; i++) {
-      if (rows[i][0] && typeof rows[i][0] === "string") {
-        monthMap[rows[i][0]] = {
-          hlFy25: rows[i][1], hlFy26: rows[i][2],
-          lapFy25: rows[i][7], lapFy26: rows[i][8],
-          totalFy25: rows[i][13], totalFy26: rows[i][14],
-        };
-      }
-    }
-    data.growth = [
-      { month: "Jan '26", hl: monthMap["Jan"]?.hlFy26 || 0, lap: monthMap["Jan"]?.lapFy26 || 0, hlPrev: monthMap["Jan"]?.hlFy25 || 0, lapPrev: monthMap["Jan"]?.lapFy25 || 0 },
-      { month: "Feb '26", hl: monthMap["Feb"]?.hlFy26 || 0, lap: monthMap["Feb"]?.lapFy26 || 0, hlPrev: monthMap["Feb"]?.hlFy25 || 0, lapPrev: monthMap["Feb"]?.lapFy25 || 0 },
-      { month: "Mar '26", hl: monthMap["Mar"]?.hlFy26 || 0, lap: monthMap["Mar"]?.lapFy26 || 0, hlPrev: monthMap["Mar"]?.hlFy25 || 0, lapPrev: monthMap["Mar"]?.lapFy25 || 0 },
-      { month: "Apr '26", hl: monthMap["Apr"]?.hlFy26 || 0, lap: monthMap["Apr"]?.lapFy26 || 0, hlPrev: monthMap["Apr"]?.hlFy25 || 0, lapPrev: monthMap["Apr"]?.lapFy25 || 0 },
-      { month: "May '26", hl: monthMap["May"]?.hlFy26 || 0, lap: monthMap["May"]?.lapFy26 || 0, hlPrev: monthMap["May"]?.hlFy25 || 0, lapPrev: monthMap["May"]?.lapFy25 || 0 },
-    ];
+    const mm = {};
+    for (let i = 2; i < rows.length; i++)
+      if (rows[i][0] && typeof rows[i][0] === "string")
+        mm[rows[i][0]] = { hlFy25: rows[i][1], hlFy26: rows[i][2], lapFy25: rows[i][7], lapFy26: rows[i][8] };
+    data.growth = ["Jan","Feb","Mar","Apr","May"].map(m => ({
+      month: m, hl: +(mm[m]?.hlFy26||0).toFixed(1), lap: +(mm[m]?.lapFy26||0).toFixed(1),
+      hlPrev: +(mm[m]?.hlFy25||0).toFixed(1), lapPrev: +(mm[m]?.lapFy25||0).toFixed(1),
+    }));
   }
 
-  // Branch Login & Disb — 6 months
   const loginWs = wb.Sheets["Branch Login and Disb Actv"];
   if (loginWs) {
     const rows = XLSX.utils.sheet_to_json(loginWs, { header: 1, defval: null });
-    const monthMap = {};
-    for (let i = 2; i < rows.length; i++) {
-      if (rows[i][0]) monthMap[String(rows[i][0])] = { login: rows[i][1], disb: rows[i][2] };
-    }
+    const mm = {};
+    for (let i = 2; i < rows.length; i++) if (rows[i][0]) mm[String(rows[i][0])] = { login: rows[i][1], disb: rows[i][2] };
     data.loginDisb = [
-      { month: "Jan '26", login: monthMap["Jan"]?.login || 0, disb: monthMap["Jan"]?.disb || 0 },
-      { month: "Feb '26", login: monthMap["Feb"]?.login || 0, disb: monthMap["Feb"]?.disb || 0 },
-      { month: "Mar '26", login: monthMap["Mar"]?.login || 0, disb: monthMap["Mar"]?.disb || 0 },
-      { month: "Apr '26", login: monthMap["Apr'26"]?.login || 0, disb: monthMap["Apr'26"]?.disb || 0 },
-      { month: "May '26", login: monthMap["May'26"]?.login || 0, disb: monthMap["May'26"]?.disb || 0 },
+      { month: "Jan", login: mm["Jan"]?.login||0, disb: mm["Jan"]?.disb||0 },
+      { month: "Feb", login: mm["Feb"]?.login||0, disb: mm["Feb"]?.disb||0 },
+      { month: "Mar", login: mm["Mar"]?.login||0, disb: mm["Mar"]?.disb||0 },
+      { month: "Apr", login: mm["Apr'26"]?.login||0, disb: mm["Apr'26"]?.disb||0 },
+      { month: "May", login: mm["May'26"]?.login||0, disb: mm["May'26"]?.disb||0 },
     ];
   }
 
-  // HV Disb — 6 months (Jan–May from FY26 data)
   const hvWs = wb.Sheets["HV Disb Contri"];
   if (hvWs) {
     const rows = XLSX.utils.sheet_to_json(hvWs, { header: 1, defval: null });
-    const monthMap = {};
-    for (let i = 2; i < rows.length; i++) {
-      if (rows[i][0]) monthMap[rows[i][0]] = { count: rows[i][1], value: rows[i][2] };
-    }
-    data.hvDisb = [
-      { month: "Jan '26", count: monthMap["Jan"]?.count || 0, value: monthMap["Jan"]?.value || 0 },
-      { month: "Feb '26", count: monthMap["Feb"]?.count || 0, value: monthMap["Feb"]?.value || 0 },
-      { month: "Mar '26", count: monthMap["Mar"]?.count || 0, value: monthMap["Mar"]?.value || 0 },
-      { month: "Apr '26", count: monthMap["Apr"]?.count || 0, value: monthMap["Apr"]?.value || 0 },
-      { month: "May '26", count: monthMap["May"]?.count || 0, value: monthMap["May"]?.value || 0 },
-    ];
+    const mm = {};
+    for (let i = 2; i < rows.length; i++) if (rows[i][0]) mm[rows[i][0]] = { count: rows[i][1], value: rows[i][2] };
+    data.hvDisb = ["Jan","Feb","Mar","Apr","May"].map(m => ({
+      month: m, count: mm[m]?.count||0, value: +(mm[m]?.value||0).toFixed(1),
+    }));
   }
 
-  // Visits — 6 months
   const visitWs = wb.Sheets["Visits"];
   if (visitWs) {
     const rows = XLSX.utils.sheet_to_json(visitWs, { header: 1, defval: null });
-    const monthMap = {};
-    for (let i = 2; i < rows.length; i++) {
-      if (rows[i][0]) monthMap[rows[i][0]] = { fy25: rows[i][1], fy26: rows[i][2], fy27: rows[i][3] };
-    }
+    const mm = {};
+    for (let i = 2; i < rows.length; i++) if (rows[i][0]) mm[rows[i][0]] = { fy26: rows[i][2], fy27: rows[i][3] };
     data.visits = [
-      { month: "Jan '26", visits: monthMap["Jan"]?.fy26 || 0 },
-      { month: "Feb '26", visits: monthMap["Feb"]?.fy26 || 0 },
-      { month: "Mar '26", visits: monthMap["Mar"]?.fy26 || 0 },
-      { month: "Apr '26", visits: monthMap["Apr"]?.fy27 || 0 },
-      { month: "May '26", visits: monthMap["May"]?.fy27 || 0 },
+      { month: "Jan", visits: mm["Jan"]?.fy26||0 },
+      { month: "Feb", visits: mm["Feb"]?.fy26||0 },
+      { month: "Mar", visits: mm["Mar"]?.fy26||0 },
+      { month: "Apr", visits: mm["Apr"]?.fy27||0 },
+      { month: "May", visits: mm["May"]?.fy27||0 },
     ];
   }
 
-  // CH Tier A/B vs C/D/E — 6 months
   const chWs = wb.Sheets["CH in C,D,E"];
   if (chWs) {
     const rows = XLSX.utils.sheet_to_json(chWs, { header: 1, defval: null });
-    const monthMap = {};
-    for (let i = 2; i < rows.length; i++) {
-      if (rows[i][0] && typeof rows[i][0] === "string") {
-        monthMap[rows[i][0]] = { abCount: rows[i][1], abAmt: rows[i][2], cdeCount: rows[i][3], cdeAmt: rows[i][4] };
-      }
-    }
-    data.chTier = [
-      { month: "Jan '26", tierAB: monthMap["Jan"]?.abAmt || 0, tierCDE: monthMap["Jan"]?.cdeAmt || 0 },
-      { month: "Feb '26", tierAB: monthMap["Feb"]?.abAmt || 0, tierCDE: monthMap["Feb"]?.cdeAmt || 0 },
-      { month: "Mar '26", tierAB: monthMap["Mar"]?.abAmt || 0, tierCDE: monthMap["Mar"]?.cdeAmt || 0 },
-      { month: "Apr '26", tierAB: monthMap["Apr"]?.abAmt || 0, tierCDE: monthMap["Apr"]?.cdeAmt || 0 },
-      { month: "May '26", tierAB: monthMap["May"]?.abAmt || 0, tierCDE: monthMap["May"]?.cdeAmt || 0 },
-    ];
+    const mm = {};
+    for (let i = 2; i < rows.length; i++)
+      if (rows[i][0] && typeof rows[i][0] === "string")
+        mm[rows[i][0]] = { abAmt: rows[i][2], cdeAmt: rows[i][4] };
+    data.chTier = ["Jan","Feb","Mar","Apr","May"].map(m => ({
+      month: m, ab: +(mm[m]?.abAmt||0).toFixed(1), cde: +(mm[m]?.cdeAmt||0).toFixed(1),
+    }));
   }
 
-  // Top Locations
   const locWs = wb.Sheets["Top 15 Locations"];
   if (locWs) {
     const rows = XLSX.utils.sheet_to_json(locWs, { header: 1, defval: null });
-    const locs = [];
-    for (let i = 1; i < rows.length; i++) {
-      if (rows[i][0] && rows[i][1] && rows[i][2]) {
-        locs.push({ state: rows[i][0], city: rows[i][1], amount: rows[i][2] });
-      }
-    }
-    data.locations = locs;
+    data.locations = rows.slice(1).filter(r => r[0] && r[1] && r[2])
+      .map(r => ({ state: r[0], city: r[1], amount: +Number(r[2]).toFixed(2) }));
   }
 
-  // FY27 AOP Targets
   const aopTgtWs = wb.Sheets["FY'27 AOP Targets"];
   if (aopTgtWs) {
     const rows = XLSX.utils.sheet_to_json(aopTgtWs, { header: 1, defval: null });
     if (rows[2]) {
-      // headers in row 1: DSA, AOP1, AOP2, Apr, May, Jun ...
       data.fy27Targets = {
-        aop1Annual: rows[2][1],
-        aop2Annual: rows[2][2],
+        aop1Annual: rows[2][1], aop2Annual: rows[2][2],
         monthly: [
-          { month: "Apr '26", aop1: rows[2][3], aop2: rows[2][15] },
-          { month: "May '26", aop1: rows[2][4], aop2: rows[2][16] },
-          { month: "Jun '26", aop1: rows[2][5], aop2: rows[2][17] },
+          { month: "Apr", aop1: rows[2][3], aop2: rows[2][15] },
+          { month: "May", aop1: rows[2][4], aop2: rows[2][16] },
+          { month: "Jun", aop1: rows[2][5], aop2: rows[2][17] },
         ],
       };
     }
   }
-
   return data;
 }
 
-// ─── UTILITY ─────────────────────────────────────────────────────────────────
-const fmt = (n, dec = 1) => n ? `₹${Number(n).toFixed(dec)}Cr` : "—";
-const fmtN = (n) => n ? Number(n).toFixed(1) : "—";
-const pct = (a, b) => b ? `${(((a - b) / b) * 100).toFixed(1)}%` : "—";
+// ─── UTILITIES ────────────────────────────────────────────────────────────────
 const sum = (arr, key) => arr.reduce((s, r) => s + (r[key] || 0), 0);
+const fmtCr = (n) => `₹${Number(n).toFixed(1)}Cr`;
+const COLORS = ["#1A3A5C","#E8A020","#16A34A","#7C3AED","#DC2626","#0EA5E9","#F59E0B","#10B981"];
 
-const COLORS = ["#1A3A5C", "#E8A020", "#16A34A", "#7C3AED", "#DC2626", "#0EA5E9", "#F59E0B", "#10B981"];
+// custom label for bars
+const BarLabel = ({ x, y, width, value, unit = "" }) => {
+  if (!value) return null;
+  return <text x={x + width / 2} y={y - 4} fill="#374151" textAnchor="middle" fontSize={10} fontWeight={600}>{value}{unit}</text>;
+};
 
-// ─── REUSABLE COMPONENTS ─────────────────────────────────────────────────────
-const KPICard = ({ label, value, sub, color = "#1A3A5C", trend }) => (
-  <div style={{
-    background: "#fff", borderRadius: 12, padding: "18px 20px",
-    borderLeft: `4px solid ${color}`, boxShadow: "0 2px 12px rgba(0,0,0,0.07)",
-    minWidth: 0,
-  }}>
-    <div style={{ fontSize: 11, color: "#64748B", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>{label}</div>
-    <div style={{ fontSize: 26, fontWeight: 800, color: "#0F172A", lineHeight: 1 }}>{value}</div>
-    {sub && <div style={{ fontSize: 12, color: "#94A3B8", marginTop: 5 }}>{sub}</div>}
-    {trend && <div style={{ fontSize: 12, color: trend.startsWith("+") ? "#16A34A" : "#DC2626", marginTop: 4, fontWeight: 600 }}>{trend}</div>}
-  </div>
-);
-
-const SectionHeader = ({ icon, title, subtitle, accent = "#E8A020" }) => (
-  <div style={{ marginBottom: 24, paddingBottom: 14, borderBottom: `2px solid ${accent}` }}>
-    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-      <span style={{ fontSize: 22 }}>{icon}</span>
-      <div>
-        <h2 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: "#1A3A5C", letterSpacing: "-0.02em" }}>{title}</h2>
-        {subtitle && <p style={{ margin: "3px 0 0", fontSize: 13, color: "#64748B" }}>{subtitle}</p>}
+// Insight box below each chart
+const Insights = ({ items, color = "#1A3A5C" }) => (
+  <div style={{ marginTop: 10, display: "flex", gap: 8, flexWrap: "wrap" }}>
+    {items.map((ins, i) => (
+      <div key={i} style={{
+        flex: "1 1 0", minWidth: 160, background: i === 0 ? "#EFF6FF" : i === 1 ? "#FFF7ED" : "#F0FDF4",
+        borderRadius: 8, padding: "8px 12px", borderLeft: `3px solid ${i === 0 ? "#3B82F6" : i === 1 ? "#E8A020" : "#16A34A"}`,
+      }}>
+        <div style={{ fontSize: 10, fontWeight: 700, color: i === 0 ? "#1D4ED8" : i === 1 ? "#92400E" : "#166534", textTransform: "uppercase", letterSpacing: "0.05em", marginBottom: 2 }}>
+          {ins.label}
+        </div>
+        <div style={{ fontSize: 11, color: "#374151", lineHeight: 1.4 }}>{ins.text}</div>
       </div>
-    </div>
+    ))}
   </div>
 );
 
-const ChartCard = ({ title, children, fullWidth }) => (
-  <div style={{
-    background: "#fff", borderRadius: 12, padding: "20px 20px 12px",
-    boxShadow: "0 2px 12px rgba(0,0,0,0.07)",
-    gridColumn: fullWidth ? "1 / -1" : undefined,
-  }}>
-    <div style={{ fontSize: 12, fontWeight: 700, color: "#475569", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 14 }}>{title}</div>
+// KPI card
+const KPI = ({ label, value, sub, color = "#1A3A5C" }) => (
+  <div style={{ background: "#fff", borderRadius: 10, padding: "14px 16px", borderLeft: `4px solid ${color}`, boxShadow: "0 1px 8px rgba(0,0,0,0.07)" }}>
+    <div style={{ fontSize: 10, color: "#64748B", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 4 }}>{label}</div>
+    <div style={{ fontSize: 22, fontWeight: 800, color: "#0F172A", lineHeight: 1 }}>{value}</div>
+    {sub && <div style={{ fontSize: 11, color: "#94A3B8", marginTop: 4 }}>{sub}</div>}
+  </div>
+);
+
+// Chart wrapper card
+const Card = ({ title, children, span2 }) => (
+  <div style={{ background: "#fff", borderRadius: 10, padding: "16px 16px 12px", boxShadow: "0 1px 8px rgba(0,0,0,0.07)", gridColumn: span2 ? "1 / -1" : undefined }}>
+    <div style={{ fontSize: 11, fontWeight: 700, color: "#475569", textTransform: "uppercase", letterSpacing: "0.07em", marginBottom: 12 }}>{title}</div>
     {children}
   </div>
 );
 
-// ─── SECTIONS ─────────────────────────────────────────────────────────────────
+const SectionTitle = ({ icon, title, sub, accent = "#E8A020" }) => (
+  <div style={{ marginBottom: 20, paddingBottom: 12, borderBottom: `2px solid ${accent}` }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+      <span style={{ fontSize: 20 }}>{icon}</span>
+      <div>
+        <h2 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: "#1A3A5C" }}>{title}</h2>
+        {sub && <p style={{ margin: "2px 0 0", fontSize: 12, color: "#64748B" }}>{sub}</p>}
+      </div>
+    </div>
+  </div>
+);
 
+// ─── SECTION 1: LEADER'S DESK ─────────────────────────────────────────────────
 function LeadersDeskSection({ dsaName }) {
   return (
-    <div style={{ maxWidth: 860, margin: "0 auto" }}>
-      <SectionHeader icon="✉️" title="From the Leader's Desk" subtitle={`A message to our valued partner — ${dsaName}`} />
-      <div style={{
-        background: "linear-gradient(135deg, #1A3A5C 0%, #0F2744 100%)",
-        borderRadius: 16, padding: "40px 48px", color: "#fff",
-        position: "relative", overflow: "hidden",
-      }}>
-        {/* Decorative circles */}
-        <div style={{ position: "absolute", top: -40, right: -40, width: 180, height: 180, borderRadius: "50%", background: "rgba(232,160,32,0.12)" }} />
-        <div style={{ position: "absolute", bottom: -20, left: -20, width: 120, height: 120, borderRadius: "50%", background: "rgba(255,255,255,0.05)" }} />
-
-        <div style={{ display: "flex", gap: 36, alignItems: "flex-start", position: "relative" }}>
-          {/* Avatar */}
-          <div style={{ flexShrink: 0 }}>
-            <div style={{
-              width: 80, height: 80, borderRadius: "50%",
-              background: "linear-gradient(135deg, #E8A020, #F59E0B)",
-              display: "flex", alignItems: "center", justifyContent: "center",
-              fontSize: 28, fontWeight: 800, color: "#1A3A5C",
-              border: "3px solid rgba(255,255,255,0.2)",
-            }}>
-              {CBO_TESTIMONIAL.name.split(" ").map(w => w[0]).join("").slice(0, 2)}
+    <div>
+      <SectionTitle icon="✉️" title="From the Leader's Desk" sub={`Personal message to ${dsaName} — June 2026 Edition`} />
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+        {/* Left: message card */}
+        <div style={{
+          background: "linear-gradient(135deg, #1A3A5C 0%, #0F2744 100%)",
+          borderRadius: 14, padding: "32px 36px", color: "#fff", position: "relative", overflow: "hidden",
+        }}>
+          <div style={{ position: "absolute", top: -30, right: -30, width: 140, height: 140, borderRadius: "50%", background: "rgba(232,160,32,0.12)" }} />
+          <div style={{ display: "flex", gap: 20, alignItems: "flex-start", position: "relative" }}>
+            <div style={{ flexShrink: 0, textAlign: "center" }}>
+              <div style={{
+                width: 64, height: 64, borderRadius: "50%",
+                background: "linear-gradient(135deg, #E8A020, #F59E0B)",
+                display: "flex", alignItems: "center", justifyContent: "center",
+                fontSize: 22, fontWeight: 800, color: "#1A3A5C", border: "3px solid rgba(255,255,255,0.2)",
+              }}>
+                {CBO_TESTIMONIAL.name.split(" ").map(w => w[0]).join("").slice(0, 2)}
+              </div>
+              <div style={{ fontSize: 10, fontWeight: 700, color: "#E8A020", marginTop: 5 }}>CBO</div>
             </div>
-            <div style={{ textAlign: "center", marginTop: 8 }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: "#E8A020" }}>CBO</div>
-            </div>
-          </div>
-
-          {/* Message */}
-          <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 13, color: "#94A3B8", marginBottom: 16, fontStyle: "italic" }}>
-              {CBO_TESTIMONIAL.month} Edition
-            </div>
-            {CBO_TESTIMONIAL.message.split("\n\n").map((para, i) => (
-              <p key={i} style={{
-                margin: "0 0 14px", fontSize: 14.5, lineHeight: 1.75,
-                color: i === 0 ? "#E8A020" : "rgba(255,255,255,0.9)",
-                fontWeight: i === 0 ? 600 : 400,
-              }}>{para}</p>
-            ))}
-            <div style={{ marginTop: 24, borderTop: "1px solid rgba(255,255,255,0.15)", paddingTop: 16 }}>
-              <div style={{ fontSize: 16, fontWeight: 800, color: "#fff" }}>{CBO_TESTIMONIAL.name}</div>
-              <div style={{ fontSize: 12, color: "#94A3B8", marginTop: 3 }}>{CBO_TESTIMONIAL.title}</div>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontSize: 11, color: "#94A3B8", marginBottom: 12, fontStyle: "italic" }}>{CBO_TESTIMONIAL.month} Edition</div>
+              {CBO_TESTIMONIAL.message.split("\n\n").map((para, i) => (
+                <p key={i} style={{ margin: "0 0 10px", fontSize: 13, lineHeight: 1.7, color: i === 0 ? "#E8A020" : "rgba(255,255,255,0.88)", fontWeight: i === 0 ? 600 : 400 }}>{para}</p>
+              ))}
+              <div style={{ marginTop: 16, borderTop: "1px solid rgba(255,255,255,0.15)", paddingTop: 12 }}>
+                <div style={{ fontSize: 14, fontWeight: 800, color: "#fff" }}>{CBO_TESTIMONIAL.name}</div>
+                <div style={{ fontSize: 11, color: "#94A3B8", marginTop: 2 }}>{CBO_TESTIMONIAL.title}</div>
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      {/* Quote highlight */}
-      <div style={{
-        marginTop: 20, padding: "16px 24px",
-        background: "linear-gradient(90deg, #FFF7ED, #FFFBF5)",
-        borderLeft: "4px solid #E8A020", borderRadius: "0 10px 10px 0",
-      }}>
-        <p style={{ margin: 0, fontSize: 14, fontStyle: "italic", color: "#92400E", fontWeight: 500 }}>
-          "This is not a peak — it is a new baseline. Let us carry this energy into the months ahead."
-        </p>
+        {/* Right: highlights */}
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <div style={{ padding: "16px 20px", background: "#FFF7ED", borderLeft: "4px solid #E8A020", borderRadius: "0 10px 10px 0" }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: "#92400E", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>Key Quote</div>
+            <p style={{ margin: 0, fontSize: 13, fontStyle: "italic", color: "#78350F", lineHeight: 1.6 }}>
+              "This is not a peak — it is a new baseline."
+            </p>
+          </div>
+          <div style={{ padding: "16px 20px", background: "#F0FDF4", borderLeft: "4px solid #16A34A", borderRadius: "0 10px 10px 0" }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: "#166534", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>Period Covered</div>
+            <div style={{ fontSize: 13, color: "#14532D" }}>Q4 FY'26 (Jan–Mar) + Q1 FY'27 (Apr–May)</div>
+            <div style={{ fontSize: 12, color: "#22C55E", fontWeight: 600, marginTop: 4 }}>6-Month Performance Review</div>
+          </div>
+          <div style={{ padding: "16px 20px", background: "#EFF6FF", borderLeft: "4px solid #3B82F6", borderRadius: "0 10px 10px 0" }}>
+            <div style={{ fontSize: 11, fontWeight: 700, color: "#1D4ED8", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>Newsletter Sections</div>
+            {["What Went Well","What Could Be Better","Market Share & Growth","Visits & Locations","Goals for June"].map((s, i) => (
+              <div key={i} style={{ fontSize: 12, color: "#1E40AF", padding: "3px 0", borderBottom: i < 4 ? "1px solid #DBEAFE" : "none" }}>
+                {i + 1}. {s}
+              </div>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );
 }
 
+// ─── SECTION 2: WHAT WENT WELL ────────────────────────────────────────────────
 function WhatWentWellSection({ data }) {
   const { aop, businessHeads, growth, bizTrend } = data;
-
-  // AOP achievement %
   const fy26Pct = aop?.fy26 ? ((aop.fy26.actual / aop.fy26.aop2) * 100).toFixed(1) : 0;
   const jfmPct = aop?.jfm ? ((aop.jfm.actual / aop.jfm.k2) * 100).toFixed(1) : 0;
   const shikharPct = aop?.shikhar ? ((aop.shikhar.actual / aop.shikhar.k2) * 100).toFixed(1) : 0;
 
-  const lapGrowthData = growth?.map(g => ({
-    month: g.month,
-    "LAP FY'26": +g.lap.toFixed(1),
-    "LAP FY'25": +g.lapPrev.toFixed(1),
+  const contestData = [
+    { name: "JFM Contest", Target: +(aop?.jfm?.k2||0).toFixed(1), Actual: +(aop?.jfm?.actual||0).toFixed(1) },
+    { name: "Shikhar", Target: +(aop?.shikhar?.k2||0).toFixed(1), Actual: +(aop?.shikhar?.actual||0).toFixed(1) },
+    { name: "FY'26 AOP", Target: +(aop?.fy26?.aop2||0).toFixed(1), Actual: +(aop?.fy26?.actual||0).toFixed(1) },
+  ];
+
+  const lapData = growth?.map(g => ({ month: g.month, "LAP FY'26": g.lap, "LAP FY'25": g.lapPrev })) || [];
+  const topHeads = businessHeads?.slice(0, 5) || [];
+
+  return (
+    <div>
+      <SectionTitle icon="🏆" title="What Went Well" sub="AOP, contests & LAP performance — Q4 FY'26 + Q1 FY'27" accent="#16A34A" />
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginBottom: 16 }}>
+        <KPI label="FY'26 Actual" value={fmtCr(aop?.fy26?.actual)} sub={`${fy26Pct}% of AOP target`} color="#16A34A" />
+        <KPI label="JFM Contest" value={fmtCr(aop?.jfm?.actual)} sub={`${jfmPct}% of kicker`} color="#E8A020" />
+        <KPI label="Shikhar Contest" value={fmtCr(aop?.shikhar?.actual)} sub={`${shikharPct}% of kicker`} color="#7C3AED" />
+        <KPI label="FY'27 YTD" value={fmtCr(aop?.fy27ytd?.ytd)} sub="Apr + May '26 combined" color="#0EA5E9" />
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
+        <Card title="Contest Achievement vs Target (₹ Cr)">
+          <ResponsiveContainer width="100%" height={180}>
+            <BarChart data={contestData} barCategoryGap="30%">
+              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+              <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+              <YAxis hide />
+              <Tooltip formatter={v => `₹${v} Cr`} />
+              <Legend iconSize={10} wrapperStyle={{ fontSize: 11 }} />
+              <Bar dataKey="Target" fill="#CBD5E1" radius={[4,4,0,0]}>
+                <LabelList dataKey="Target" position="top" formatter={v => `₹${v}`} style={{ fontSize: 10, fill: "#64748B", fontWeight: 600 }} />
+              </Bar>
+              <Bar dataKey="Actual" fill="#16A34A" radius={[4,4,0,0]}>
+                <LabelList dataKey="Actual" position="top" formatter={v => `₹${v}`} style={{ fontSize: 10, fill: "#16A34A", fontWeight: 700 }} />
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+          <Insights items={[
+            { label: "FY'26 Beat", text: `Delivered ₹${(aop?.fy26?.actual||0).toFixed(0)}Cr vs ₹${aop?.fy26?.aop2}Cr AOP — ${fy26Pct}% achievement` },
+            { label: "JFM Strong", text: `JFM contest at ${jfmPct}% of kicker — solid Q4 finish` },
+            { label: "Shikhar Win", text: `Shikhar at ${shikharPct}% — exceeded Q2 kicker target` },
+          ]} />
+        </Card>
+
+        <Card title="LAP Product Growth — 6 Month Trend (₹ Cr)">
+          <ResponsiveContainer width="100%" height={180}>
+            <BarChart data={lapData} barCategoryGap="25%">
+              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+              <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+              <YAxis hide />
+              <Tooltip formatter={v => `₹${v} Cr`} />
+              <Legend iconSize={10} wrapperStyle={{ fontSize: 11 }} />
+              <Bar dataKey="LAP FY'25" fill="#E2E8F0" radius={[3,3,0,0]}>
+                <LabelList dataKey="LAP FY'25" position="top" formatter={v => `₹${v}`} style={{ fontSize: 9, fill: "#94A3B8" }} />
+              </Bar>
+              <Bar dataKey="LAP FY'26" fill="#7C3AED" radius={[3,3,0,0]}>
+                <LabelList dataKey="LAP FY'26" position="top" formatter={v => `₹${v}`} style={{ fontSize: 9, fill: "#7C3AED", fontWeight: 700 }} />
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+          <Insights items={[
+            { label: "Best Month", text: `Mar was peak LAP month at ₹${growth?.find(g=>g.month==="Mar")?.lap?.toFixed(1)}Cr — highest in 6 months` },
+            { label: "YOY Growth", text: `LAP FY'26 consistently 2-3x FY'25 across all months` },
+            { label: "Momentum", text: "Apr–May FY'27 maintaining positive LAP trajectory" },
+          ]} />
+        </Card>
+      </div>
+
+      {/* Business Heads */}
+      <Card title="🎖 DSA Business Heads — Top Contributors (₹ Cr)" span2>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
+          <div>
+            {topHeads.map((bh, i) => (
+              <div key={i} style={{ display: "flex", alignItems: "center", gap: 10, padding: "8px 0", borderBottom: "1px solid #F1F5F9" }}>
+                <div style={{
+                  width: 28, height: 28, borderRadius: "50%", flexShrink: 0,
+                  background: i === 0 ? "#E8A020" : i === 1 ? "#94A3B8" : i === 2 ? "#CD7F32" : "#EFF6FF",
+                  display: "flex", alignItems: "center", justifyContent: "center",
+                  fontSize: i < 3 ? 14 : 11, fontWeight: 800, color: i < 3 ? "#fff" : "#1A3A5C",
+                }}>
+                  {i < 3 ? ["🥇","🥈","🥉"][i] : i + 1}
+                </div>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 12, fontWeight: 600, color: "#0F172A", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{bh.name}</div>
+                  <div style={{ fontSize: 10, color: "#64748B" }}>HL: ₹{(bh.hl).toFixed(1)}Cr &nbsp;|&nbsp; MSME: ₹{(bh.msme).toFixed(1)}Cr</div>
+                </div>
+                <div style={{ fontSize: 14, fontWeight: 800, color: "#1A3A5C" }}>₹{Number(bh.total).toFixed(1)}Cr</div>
+              </div>
+            ))}
+          </div>
+          <ResponsiveContainer width="100%" height={180}>
+            <BarChart data={topHeads.map(b => ({ name: b.name.split(" ")[0], HL: +b.hl.toFixed(1), MSME: +b.msme.toFixed(1) }))} layout="vertical" barCategoryGap="20%">
+              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+              <XAxis type="number" hide />
+              <YAxis type="category" dataKey="name" tick={{ fontSize: 10 }} width={55} />
+              <Tooltip formatter={v => `₹${v} Cr`} />
+              <Legend iconSize={10} wrapperStyle={{ fontSize: 11 }} />
+              <Bar dataKey="HL" fill="#1A3A5C" stackId="a">
+                <LabelList dataKey="HL" position="insideRight" formatter={v => v > 0 ? `₹${v}` : ""} style={{ fontSize: 9, fill: "#fff", fontWeight: 600 }} />
+              </Bar>
+              <Bar dataKey="MSME" fill="#E8A020" stackId="a" radius={[0,3,3,0]}>
+                <LabelList dataKey="MSME" position="insideRight" formatter={v => v > 0 ? `₹${v}` : ""} style={{ fontSize: 9, fill: "#78350F", fontWeight: 600 }} />
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+        <Insights items={[
+          { label: "Leader", text: `${businessHeads?.[0]?.name} tops at ₹${Number(businessHeads?.[0]?.total).toFixed(1)}Cr — commanding lead over #2` },
+          { label: "MSME Heavy", text: "Top contributors are predominantly MSME-driven — HL growth opportunity exists" },
+          { label: "Top 3 Share", text: `Top 3 BHs account for ~${businessHeads ? (((businessHeads.slice(0,3).reduce((s,b)=>s+b.total,0)) / businessHeads.reduce((s,b)=>s+b.total,0))*100).toFixed(0) : "—"}% of total portfolio` },
+        ]} />
+      </Card>
+    </div>
+  );
+}
+
+// ─── SECTION 3: WHAT COULD BE BETTER ─────────────────────────────────────────
+function WhatCouldBeBetterSection({ data }) {
+  const { loginDisb, growth, hvDisb, chTier } = data;
+
+  const avgConv = loginDisb?.reduce((s, d) => s + (d.login > 0 ? (d.disb / d.login) * 100 : 0), 0) / (loginDisb?.length || 1);
+
+  const hlData = growth?.map(g => ({
+    month: g.month, "HL FY'25": g.hlPrev, "HL FY'26": g.hl,
+    "Growth%": g.hlPrev > 0 ? +((( g.hl - g.hlPrev) / g.hlPrev)*100).toFixed(0) : 0,
   })) || [];
 
-  const contestData = [
-    { name: "JFM Contest", target: aop?.jfm?.k2 || 0, actual: +(aop?.jfm?.actual || 0).toFixed(1) },
-    { name: "Shikhar Contest", target: aop?.shikhar?.k2 || 0, actual: +(aop?.shikhar?.actual || 0).toFixed(1) },
+  const convData = loginDisb?.map(d => ({
+    month: d.month,
+    Login: d.login, Disb: d.disb,
+    "Conv%": d.login > 0 ? +((d.disb / d.login)*100).toFixed(1) : 0,
+  })) || [];
+
+  const totalAB = sum(chTier||[], "ab");
+  const totalCDE = sum(chTier||[], "cde");
+
+  return (
+    <div>
+      <SectionTitle icon="⚠️" title="What Could Be Better" sub="Improvement areas: logins, conversion, HL growth, HV disbursals, Tier C/D/E" accent="#DC2626" />
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginBottom: 16 }}>
+        <KPI label="6M Total Logins" value={sum(loginDisb||[], "login")} sub="Branch-level activations" color="#0EA5E9" />
+        <KPI label="6M Disbursals" value={sum(loginDisb||[], "disb")} sub="Sanctioned cases" color="#E8A020" />
+        <KPI label="Avg Conversion" value={`${avgConv.toFixed(1)}%`} sub="Login → Disbursal rate" color="#DC2626" />
+        <KPI label="HV Cases (6M)" value={sum(hvDisb||[], "count")} sub=">₹1Cr disbursals" color="#7C3AED" />
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
+        {/* Login vs Disb */}
+        <Card title="Branch Login & Disbursal — Monthly Count">
+          <ResponsiveContainer width="100%" height={175}>
+            <BarChart data={convData} barCategoryGap="25%">
+              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+              <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+              <YAxis hide />
+              <Tooltip />
+              <Legend iconSize={10} wrapperStyle={{ fontSize: 11 }} />
+              <Bar dataKey="Login" fill="#1A3A5C" radius={[3,3,0,0]}>
+                <LabelList dataKey="Login" position="top" style={{ fontSize: 10, fill: "#1A3A5C", fontWeight: 700 }} />
+              </Bar>
+              <Bar dataKey="Disb" fill="#E8A020" radius={[3,3,0,0]}>
+                <LabelList dataKey="Disb" position="top" style={{ fontSize: 10, fill: "#92400E", fontWeight: 700 }} />
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+          <Insights items={[
+            { label: "Gap", text: `Avg ${(sum(loginDisb||[],"login")/(loginDisb?.length||1)).toFixed(0)} logins vs ${(sum(loginDisb||[],"disb")/(loginDisb?.length||1)).toFixed(0)} disbursals/month — conversion gap is real` },
+            { label: "Apr–May Drop", text: "Disbursal count dipped sharply in Apr–May; login volume maintained" },
+            { label: "Action", text: "Push spot sanctions and faster credit processing to close the gap" },
+          ]} />
+        </Card>
+
+        {/* Conversion % */}
+        <Card title="Conversion Rate — Login to Disbursal (%)">
+          <ResponsiveContainer width="100%" height={175}>
+            <BarChart data={convData} barCategoryGap="40%">
+              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+              <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+              <YAxis hide />
+              <Tooltip formatter={(v, n) => n === "Conv%" ? `${v}%` : v} />
+              <Bar dataKey="Conv%" radius={[5,5,0,0]}>
+                {convData.map((d, i) => <Cell key={i} fill={d["Conv%"] < 60 ? "#DC2626" : d["Conv%"] < 75 ? "#E8A020" : "#16A34A"} />)}
+                <LabelList dataKey="Conv%" position="top" formatter={v => `${v}%`} style={{ fontSize: 11, fontWeight: 700 }} />
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+          <Insights items={[
+            { label: "Trend", text: `Avg conversion at ${avgConv.toFixed(1)}% — industry benchmark is typically 75%+` },
+            { label: "Best Month", text: `${convData.reduce((best, d) => d["Conv%"] > best["Conv%"] ? d : best, convData[0] || {})?.month} had highest conversion — replicate that approach` },
+            { label: "May Concern", text: `May conversion dropped sharply — requires immediate review of pending files` },
+          ]} />
+        </Card>
+
+        {/* HL YOY */}
+        <Card title="YOY HL Growth — FY'25 vs FY'26 (₹ Cr)">
+          <ResponsiveContainer width="100%" height={175}>
+            <BarChart data={hlData} barCategoryGap="25%">
+              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+              <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+              <YAxis hide />
+              <Tooltip formatter={v => typeof v === "number" && v > 50 ? `₹${v}Cr` : `${v}%`} />
+              <Legend iconSize={10} wrapperStyle={{ fontSize: 11 }} />
+              <Bar dataKey="HL FY'25" fill="#E2E8F0" radius={[3,3,0,0]}>
+                <LabelList dataKey="HL FY'25" position="top" formatter={v => `₹${v}`} style={{ fontSize: 9, fill: "#94A3B8" }} />
+              </Bar>
+              <Bar dataKey="HL FY'26" fill="#1A3A5C" radius={[3,3,0,0]}>
+                <LabelList dataKey="HL FY'26" position="top" formatter={v => `₹${v}`} style={{ fontSize: 9, fill: "#1A3A5C", fontWeight: 700 }} />
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+          <Insights items={[
+            { label: "Mar Spike", text: `Mar HL at ₹${growth?.find(g=>g.month==="Mar")?.hl?.toFixed(1)}Cr — exceptional Q4 close, but not yet replicated in FY'27` },
+            { label: "April Reset", text: "Apr FY'27 HL reset lower — Q1 ramp-up needed urgently" },
+            { label: "Focus Area", text: "HL growth % lags LAP — targeted training and sourcing push required" },
+          ]} />
+        </Card>
+
+        {/* HV Disb */}
+        <Card title="High Value Disbursals (>₹1Cr) — Count & Value">
+          <ResponsiveContainer width="100%" height={175}>
+            <BarChart data={hvDisb} barCategoryGap="30%">
+              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+              <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+              <YAxis hide />
+              <Tooltip />
+              <Legend iconSize={10} wrapperStyle={{ fontSize: 11 }} />
+              <Bar dataKey="count" fill="#7C3AED" name="# Cases" radius={[3,3,0,0]}>
+                <LabelList dataKey="count" position="top" style={{ fontSize: 10, fill: "#7C3AED", fontWeight: 700 }} />
+              </Bar>
+              <Bar dataKey="value" fill="#E8A020" name="Value ₹Cr" radius={[3,3,0,0]}>
+                <LabelList dataKey="value" position="top" formatter={v => `₹${v}`} style={{ fontSize: 9, fill: "#92400E", fontWeight: 600 }} />
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+          <Insights items={[
+            { label: "Mar Peak", text: `30 HV cases in Mar worth ₹35Cr — best month by far, driven by year-end push` },
+            { label: "Post-Mar Drop", text: "Apr–May HV cases near zero — pipeline rebuild critical for June" },
+            { label: "Avg Ticket", text: `6M avg ticket: ₹${(sum(hvDisb||[],"value")/(sum(hvDisb||[],"count")||1)).toFixed(2)}Cr per HV case` },
+          ]} />
+        </Card>
+      </div>
+
+      {/* Tier */}
+      <Card title="Tier C/D/E vs A/B — Cheque Handover Amount (₹ Cr)" span2>
+        <div style={{ display: "grid", gridTemplateColumns: "3fr 1fr", gap: 20, alignItems: "center" }}>
+          <ResponsiveContainer width="100%" height={175}>
+            <BarChart data={chTier} barCategoryGap="25%">
+              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+              <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+              <YAxis hide />
+              <Tooltip formatter={v => `₹${v}Cr`} />
+              <Legend iconSize={10} wrapperStyle={{ fontSize: 11 }} />
+              <Bar dataKey="ab" fill="#1A3A5C" name="Tier A & B" radius={[3,3,0,0]}>
+                <LabelList dataKey="ab" position="top" formatter={v => `₹${v}`} style={{ fontSize: 9, fill: "#1A3A5C", fontWeight: 700 }} />
+              </Bar>
+              <Bar dataKey="cde" fill="#DC2626" name="Tier C/D/E" radius={[3,3,0,0]}>
+                <LabelList dataKey="cde" position="top" formatter={v => `₹${v}`} style={{ fontSize: 9, fill: "#DC2626", fontWeight: 700 }} />
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+          <div>
+            <div style={{ marginBottom: 12 }}>
+              <div style={{ fontSize: 11, color: "#64748B" }}>Tier A & B (6M)</div>
+              <div style={{ fontSize: 18, fontWeight: 800, color: "#1A3A5C" }}>₹{totalAB.toFixed(1)}Cr</div>
+              <div style={{ fontSize: 11, fontWeight: 600, color: "#64748B" }}>{((totalAB/(totalAB+totalCDE))*100).toFixed(1)}% share</div>
+            </div>
+            <div style={{ marginBottom: 12 }}>
+              <div style={{ fontSize: 11, color: "#64748B" }}>Tier C/D/E (6M)</div>
+              <div style={{ fontSize: 18, fontWeight: 800, color: "#DC2626" }}>₹{totalCDE.toFixed(1)}Cr</div>
+              <div style={{ fontSize: 11, fontWeight: 600, color: "#DC2626" }}>{((totalCDE/(totalAB+totalCDE))*100).toFixed(1)}% share</div>
+            </div>
+            <div style={{ padding: "8px 10px", background: "#FFF1F2", borderRadius: 6, fontSize: 11, color: "#991B1B" }}>
+              ⚠️ Tier C/D/E needs activation focus
+            </div>
+          </div>
+        </div>
+        <Insights items={[
+          { label: "Skewed", text: `Tier A&B dominates at ${((totalAB/(totalAB+totalCDE))*100).toFixed(0)}% — Tier C/D/E branches underpenetrated` },
+          { label: "Mar Outlier", text: "Mar saw massive Tier A/B surge — Tier C/D/E couldn't match the pace" },
+          { label: "Opportunity", text: "Activating Tier C/D/E branches could add 30–40% incremental volume" },
+        ]} />
+      </Card>
+    </div>
+  );
+}
+
+// ─── SECTION 4: MARKET SHARE & GROWTH ────────────────────────────────────────
+function DisbursalMarketSection({ data }) {
+  const { bizTrend, growth } = data;
+  const totalHL = sum(growth||[], "hl");
+  const totalLAP = sum(growth||[], "lap");
+  const totalVol = totalHL + totalLAP;
+
+  const hlLapData = growth?.map(g => ({
+    month: g.month, HL: g.hl, LAP: g.lap, Total: +(g.hl + g.lap).toFixed(1),
+  })) || [];
+
+  const pieData = [
+    { name: "Home Loan (HL)", value: +totalHL.toFixed(1) },
+    { name: "LAP", value: +totalLAP.toFixed(1) },
   ];
 
   return (
     <div>
-      <SectionHeader icon="🏆" title="What Went Well" subtitle="Celebrating wins across AOP, contests & product performance" accent="#16A34A" />
-
-      {/* AOP KPIs */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 14, marginBottom: 24 }}>
-        <KPICard label="FY'26 Actual" value={fmt(aop?.fy26?.actual)} sub={`Target: ${fmt(aop?.fy26?.aop2)}`} color="#16A34A" trend={`+${fy26Pct}% of AOP`} />
-        <KPICard label="JFM Contest" value={fmt(aop?.jfm?.actual)} sub={`Kicker: ${fmt(aop?.jfm?.k2)}`} color="#E8A020" trend={`${jfmPct}% achieved`} />
-        <KPICard label="Shikhar Contest" value={fmt(aop?.shikhar?.actual)} sub={`Kicker: ${fmt(aop?.shikhar?.k2)}`} color="#7C3AED" trend={`${shikharPct}% achieved`} />
-        <KPICard label="FY'27 YTD" value={fmt(aop?.fy27ytd?.ytd)} sub="Apr + May '26" color="#0EA5E9" trend={`Budget: ${fmt(aop?.aopBudget?.aop1)}`} />
+      <SectionTitle icon="📊" title="Disbursal Market Share & Growth" sub="HL & LAP portfolio analysis — Archana's Section" accent="#7C3AED" />
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginBottom: 16 }}>
+        <KPI label="6M HL Volume" value={`₹${totalHL.toFixed(1)}Cr`} color="#1A3A5C" />
+        <KPI label="6M LAP Volume" value={`₹${totalLAP.toFixed(1)}Cr`} color="#7C3AED" />
+        <KPI label="HL : LAP Mix" value={`${((totalHL/totalVol)*100).toFixed(0)}:${((totalLAP/totalVol)*100).toFixed(0)}`} sub="Portfolio split" color="#E8A020" />
+        <KPI label="Total 6M Volume" value={`₹${totalVol.toFixed(1)}Cr`} color="#16A34A" />
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18, marginBottom: 24 }}>
-        {/* Contest performance */}
-        <ChartCard title="Contest Achievement vs Target (₹ Cr)">
-          <ResponsiveContainer width="100%" height={220}>
-            <BarChart data={contestData} barCategoryGap="30%">
-              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-              <XAxis dataKey="name" tick={{ fontSize: 12 }} />
-              <YAxis tick={{ fontSize: 11 }} />
-              <Tooltip formatter={(v) => `₹${v} Cr`} />
-              <Legend />
-              <Bar dataKey="target" fill="#CBD5E1" name="Target" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="actual" fill="#16A34A" name="Actual" radius={[4, 4, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-        </ChartCard>
-
-        {/* LAP Growth */}
-        <ChartCard title="LAP Product Growth — 6 Month Trend (₹ Cr)">
-          <ResponsiveContainer width="100%" height={220}>
-            <ComposedChart data={lapGrowthData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-              <XAxis dataKey="month" tick={{ fontSize: 10 }} />
-              <YAxis tick={{ fontSize: 11 }} />
-              <Tooltip formatter={(v) => `₹${v} Cr`} />
-              <Legend />
-              <Bar dataKey="LAP FY'25" fill="#CBD5E1" radius={[3, 3, 0, 0]} />
-              <Bar dataKey="LAP FY'26" fill="#7C3AED" radius={[3, 3, 0, 0]} />
-              <Line type="monotone" dataKey="LAP FY'26" stroke="#E8A020" strokeWidth={2} dot={false} />
-            </ComposedChart>
-          </ResponsiveContainer>
-        </ChartCard>
-      </div>
-
-      {/* Business Heads Leaderboard */}
-      <ChartCard title="🎖 Celebrating DSA Business Heads — Top Contributors (₹ Cr)" fullWidth>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20 }}>
-          <div>
-            {businessHeads?.slice(0, 6).map((bh, i) => (
-              <div key={i} style={{
-                display: "flex", alignItems: "center", gap: 12, padding: "10px 0",
-                borderBottom: "1px solid #F1F5F9",
-              }}>
-                <div style={{
-                  width: 32, height: 32, borderRadius: "50%", flexShrink: 0,
-                  background: i === 0 ? "#E8A020" : i === 1 ? "#94A3B8" : i === 2 ? "#CD7F32" : "#EFF6FF",
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                  fontSize: 13, fontWeight: 800,
-                  color: i < 3 ? "#fff" : "#1A3A5C",
-                }}>
-                  {i === 0 ? "🥇" : i === 1 ? "🥈" : i === 2 ? "🥉" : i + 1}
-                </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: "#0F172A", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{bh.name}</div>
-                  <div style={{ fontSize: 11, color: "#64748B" }}>HL: ₹{fmtN(bh.hl)}Cr &nbsp;|&nbsp; MSME: ₹{fmtN(bh.msme)}Cr</div>
-                </div>
-                <div style={{ fontSize: 15, fontWeight: 800, color: "#1A3A5C", whiteSpace: "nowrap" }}>₹{fmtN(bh.total)}Cr</div>
-              </div>
-            ))}
-          </div>
-          <div>
-            <ResponsiveContainer width="100%" height={240}>
-              <BarChart data={businessHeads?.slice(0, 6).map(b => ({ name: b.name.split(" ")[0], HL: +fmtN(b.hl), MSME: +fmtN(b.msme) }))} layout="vertical" barCategoryGap="20%">
-                <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-                <XAxis type="number" tick={{ fontSize: 10 }} />
-                <YAxis type="category" dataKey="name" tick={{ fontSize: 11 }} width={60} />
-                <Tooltip formatter={(v) => `₹${v} Cr`} />
-                <Legend />
-                <Bar dataKey="HL" fill="#1A3A5C" stackId="a" radius={[0, 0, 0, 0]} />
-                <Bar dataKey="MSME" fill="#E8A020" stackId="a" radius={[0, 3, 3, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-      </ChartCard>
-    </div>
-  );
-}
-
-function WhatCouldBeBetterSection({ data }) {
-  const { loginDisb, growth, hvDisb, chTier } = data;
-
-  const hlGrowthData = growth?.map(g => ({
-    month: g.month,
-    "HL FY'26": +g.hl.toFixed(1),
-    "HL FY'25": +g.hlPrev.toFixed(1),
-    "Growth %": +(((g.hl - g.hlPrev) / g.hlPrev) * 100).toFixed(1),
-  })) || [];
-
-  const convRate = loginDisb?.map(d => ({
-    month: d.month,
-    "Conversion %": d.login > 0 ? +((d.disb / d.login) * 100).toFixed(1) : 0,
-    Login: d.login,
-    Disb: d.disb,
-  })) || [];
-
-  return (
-    <div>
-      <SectionHeader icon="📈" title="What Could Be Better" subtitle="Improvement areas across 6 months — Q4 FY'26 + Q1 FY'27" accent="#DC2626" />
-
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 14, marginBottom: 24 }}>
-        <KPICard label="6M Total Logins" value={sum(loginDisb || [], "login")} sub="Branch activations" color="#0EA5E9" />
-        <KPICard label="6M Total Disb" value={sum(loginDisb || [], "disb")} sub="Sanctioned cases" color="#E8A020" />
-        <KPICard label="Avg Conversion" value={`${(loginDisb?.reduce((s, d) => s + (d.login > 0 ? (d.disb / d.login) * 100 : 0), 0) / (loginDisb?.length || 1)).toFixed(1)}%`} sub="Login → Disbursal" color="#DC2626" />
-        <KPICard label="HV Disbursals" value={sum(hvDisb || [], "count")} sub=">₹1Cr cases (6M)" color="#7C3AED" />
-      </div>
-
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18, marginBottom: 18 }}>
-        {/* Branch Login vs Disb */}
-        <ChartCard title="Branch Login & Disbursal Activation">
-          <ResponsiveContainer width="100%" height={210}>
-            <ComposedChart data={loginDisb}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-              <XAxis dataKey="month" tick={{ fontSize: 10 }} />
-              <YAxis tick={{ fontSize: 11 }} />
-              <Tooltip />
-              <Legend />
-              <Bar dataKey="login" fill="#1A3A5C" name="Logins" radius={[4, 4, 0, 0]} />
-              <Bar dataKey="disb" fill="#E8A020" name="Disbursals" radius={[4, 4, 0, 0]} />
-              <Line type="monotone" dataKey="login" stroke="#0EA5E9" strokeWidth={2} dot={{ r: 3 }} name="Login Trend" />
-            </ComposedChart>
-          </ResponsiveContainer>
-        </ChartCard>
-
-        {/* Conversion Rate */}
-        <ChartCard title="Conversion Rate — Login to Disbursal (%)">
-          <ResponsiveContainer width="100%" height={210}>
-            <ComposedChart data={convRate}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-              <XAxis dataKey="month" tick={{ fontSize: 10 }} />
-              <YAxis tick={{ fontSize: 11 }} domain={[0, 100]} unit="%" />
-              <Tooltip formatter={(v, n) => n === "Conversion %" ? `${v}%` : v} />
-              <Area type="monotone" dataKey="Conversion %" fill="#FEF3C7" stroke="#E8A020" strokeWidth={2} />
-              <Line type="monotone" dataKey="Conversion %" stroke="#DC2626" strokeWidth={2.5} dot={{ r: 4, fill: "#DC2626" }} />
-            </ComposedChart>
-          </ResponsiveContainer>
-        </ChartCard>
-
-        {/* YOY HL Growth */}
-        <ChartCard title="YOY Growth — HL Product (₹ Cr)">
-          <ResponsiveContainer width="100%" height={210}>
-            <ComposedChart data={hlGrowthData}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-              <XAxis dataKey="month" tick={{ fontSize: 10 }} />
-              <YAxis yAxisId="left" tick={{ fontSize: 11 }} />
-              <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 10 }} unit="%" />
-              <Tooltip />
-              <Legend />
-              <Bar yAxisId="left" dataKey="HL FY'25" fill="#E2E8F0" radius={[3, 3, 0, 0]} />
-              <Bar yAxisId="left" dataKey="HL FY'26" fill="#1A3A5C" radius={[3, 3, 0, 0]} />
-              <Line yAxisId="right" type="monotone" dataKey="Growth %" stroke="#E8A020" strokeWidth={2} dot={{ r: 3 }} />
-            </ComposedChart>
-          </ResponsiveContainer>
-        </ChartCard>
-
-        {/* High Value Disb */}
-        <ChartCard title="High Value Disbursement Contribution (>₹1Cr)">
-          <ResponsiveContainer width="100%" height={210}>
-            <ComposedChart data={hvDisb}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-              <XAxis dataKey="month" tick={{ fontSize: 10 }} />
-              <YAxis yAxisId="left" tick={{ fontSize: 11 }} />
-              <YAxis yAxisId="right" orientation="right" tick={{ fontSize: 10 }} />
-              <Tooltip />
-              <Legend />
-              <Bar yAxisId="left" dataKey="value" fill="#7C3AED" name="Value (₹Cr)" radius={[4, 4, 0, 0]} />
-              <Line yAxisId="right" type="monotone" dataKey="count" stroke="#E8A020" strokeWidth={2} dot={{ r: 4 }} name="Count" />
-            </ComposedChart>
-          </ResponsiveContainer>
-        </ChartCard>
-      </div>
-
-      {/* Tier C/D/E */}
-      <ChartCard title="Tier C, D & E Branches — Cheque Handover vs Tier A & B (₹ Cr)" fullWidth>
-        <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 24, alignItems: "center" }}>
-          <ResponsiveContainer width="100%" height={220}>
-            <BarChart data={chTier} barCategoryGap="25%">
-              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-              <XAxis dataKey="month" tick={{ fontSize: 10 }} />
-              <YAxis tick={{ fontSize: 11 }} />
-              <Tooltip formatter={(v) => `₹${v.toFixed(1)} Cr`} />
-              <Legend />
-              <Bar dataKey="tierAB" fill="#1A3A5C" name="Tier A & B" radius={[3, 3, 0, 0]} />
-              <Bar dataKey="tierCDE" fill="#DC2626" name="Tier C/D/E" radius={[3, 3, 0, 0]} />
-            </BarChart>
-          </ResponsiveContainer>
-          <div>
-            {(() => {
-              const totalAB = sum(chTier || [], "tierAB");
-              const totalCDE = sum(chTier || [], "tierCDE");
-              const total = totalAB + totalCDE;
-              return (
-                <div>
-                  <div style={{ marginBottom: 12 }}>
-                    <div style={{ fontSize: 12, color: "#64748B", marginBottom: 4 }}>Tier A & B Share</div>
-                    <div style={{ fontSize: 22, fontWeight: 800, color: "#1A3A5C" }}>{total > 0 ? ((totalAB / total) * 100).toFixed(1) : 0}%</div>
-                    <div style={{ fontSize: 12, color: "#64748B" }}>₹{totalAB.toFixed(1)} Cr</div>
-                  </div>
-                  <div style={{ width: "100%", height: 8, background: "#F1F5F9", borderRadius: 4, overflow: "hidden", marginBottom: 12 }}>
-                    <div style={{ width: `${total > 0 ? (totalAB / total) * 100 : 0}%`, height: "100%", background: "#1A3A5C", borderRadius: 4 }} />
-                  </div>
-                  <div style={{ marginBottom: 12 }}>
-                    <div style={{ fontSize: 12, color: "#64748B", marginBottom: 4 }}>Tier C/D/E Share</div>
-                    <div style={{ fontSize: 22, fontWeight: 800, color: "#DC2626" }}>{total > 0 ? ((totalCDE / total) * 100).toFixed(1) : 0}%</div>
-                    <div style={{ fontSize: 12, color: "#64748B" }}>₹{totalCDE.toFixed(1)} Cr</div>
-                  </div>
-                  <div style={{ padding: "10px 14px", background: "#FFF1F2", borderRadius: 8, fontSize: 12, color: "#991B1B" }}>
-                    ⚠️ Tier C/D/E activation needs focus
-                  </div>
-                </div>
-              );
-            })()}
-          </div>
-        </div>
-      </ChartCard>
-    </div>
-  );
-}
-
-function DisbursalMarketSection({ data }) {
-  const { bizTrend, growth } = data;
-
-  const overallData = bizTrend?.map(d => ({ ...d, prev: 0 })) || [];
-
-  const hlLapData = growth?.map(g => ({
-    month: g.month,
-    HL: +g.hl.toFixed(1),
-    LAP: +g.lap.toFixed(1),
-    Total: +(g.hl + g.lap).toFixed(1),
-  })) || [];
-
-  const totalHL = sum(growth || [], "hl");
-  const totalLAP = sum(growth || [], "lap");
-
-  return (
-    <div>
-      <SectionHeader icon="📊" title="Disbursal Market Share & Growth" subtitle="HL & LAP risk-adjusted performance • Archana's Section" accent="#7C3AED" />
-
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 14, marginBottom: 24 }}>
-        <KPICard label="6M HL Disbursal" value={`₹${totalHL.toFixed(1)}Cr`} color="#1A3A5C" />
-        <KPICard label="6M LAP Disbursal" value={`₹${totalLAP.toFixed(1)}Cr`} color="#7C3AED" />
-        <KPICard label="HL : LAP Mix" value={`${((totalHL / (totalHL + totalLAP)) * 100).toFixed(0)}:${((totalLAP / (totalHL + totalLAP)) * 100).toFixed(0)}`} sub="Portfolio balance" color="#E8A020" />
-        <KPICard label="6M Total Volume" value={`₹${(totalHL + totalLAP).toFixed(1)}Cr`} color="#16A34A" />
-      </div>
-
-      <div style={{ display: "grid", gridTemplateColumns: "3fr 2fr", gap: 18, marginBottom: 18 }}>
-        <ChartCard title="Overall Disbursal Trend — 6 Months (₹ Cr)">
-          <ResponsiveContainer width="100%" height={230}>
+      <div style={{ display: "grid", gridTemplateColumns: "3fr 2fr", gap: 16, marginBottom: 16 }}>
+        <Card title="Overall Disbursal Trend — 6 Months (₹ Cr)">
+          <ResponsiveContainer width="100%" height={195}>
             <ComposedChart data={bizTrend}>
               <defs>
-                <linearGradient id="disbGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#1A3A5C" stopOpacity={0.2} />
+                <linearGradient id="dg" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="#1A3A5C" stopOpacity={0.18} />
                   <stop offset="95%" stopColor="#1A3A5C" stopOpacity={0} />
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-              <XAxis dataKey="month" tick={{ fontSize: 10 }} />
-              <YAxis tick={{ fontSize: 11 }} />
-              <Tooltip formatter={(v) => `₹${v.toFixed(1)} Cr`} />
-              <Area type="monotone" dataKey="value" fill="url(#disbGrad)" stroke="#1A3A5C" strokeWidth={0} />
-              <Line type="monotone" dataKey="value" stroke="#1A3A5C" strokeWidth={3} dot={{ r: 5, fill: "#E8A020", strokeWidth: 2, stroke: "#fff" }} name="Disbursal" />
+              <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+              <YAxis hide />
+              <Tooltip formatter={v => `₹${v}Cr`} />
+              <Area type="monotone" dataKey="value" fill="url(#dg)" stroke="none" />
+              <Line type="monotone" dataKey="value" stroke="#1A3A5C" strokeWidth={3} dot={{ r: 5, fill: "#E8A020", strokeWidth: 2, stroke: "#fff" }} name="Disbursal ₹Cr">
+                <LabelList dataKey="value" position="top" formatter={v => `₹${v}`} style={{ fontSize: 10, fill: "#1A3A5C", fontWeight: 700 }} />
+              </Line>
             </ComposedChart>
           </ResponsiveContainer>
-        </ChartCard>
+          <Insights items={[
+            { label: "Mar Peak", text: `Mar at ₹${bizTrend?.find(b=>b.month==="Mar")?.value}Cr — single month record in 6M window` },
+            { label: "FY'27 Start", text: `Apr ₹${bizTrend?.find(b=>b.month==="Apr")?.value}Cr → May ₹${bizTrend?.find(b=>b.month==="May")?.value}Cr — healthy ramp in Q1` },
+            { label: "Run Rate", text: `6M avg ₹${(sum(bizTrend||[],"value")/(bizTrend?.length||1)).toFixed(1)}Cr/month — annualised ₹${((sum(bizTrend||[],"value")/(bizTrend?.length||1))*12).toFixed(0)}Cr` },
+          ]} />
+        </Card>
 
-        {/* HL vs LAP Pie */}
-        <ChartCard title="Portfolio Mix — HL vs LAP">
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", height: 230 }}>
-            <ResponsiveContainer width="100%" height={170}>
+        <Card title="Portfolio Mix — HL vs LAP">
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center" }}>
+            <ResponsiveContainer width="100%" height={175}>
               <PieChart>
-                <Pie data={[{ name: "HL", value: +totalHL.toFixed(1) }, { name: "LAP", value: +totalLAP.toFixed(1) }]}
-                  cx="50%" cy="50%" innerRadius={45} outerRadius={75} paddingAngle={3} dataKey="value">
+                <Pie data={pieData} cx="50%" cy="50%" innerRadius={45} outerRadius={70} paddingAngle={4} dataKey="value"
+                  label={({ name, value }) => `${name}: ₹${value}Cr`} labelLine={false}>
                   <Cell fill="#1A3A5C" />
                   <Cell fill="#7C3AED" />
                 </Pie>
-                <Tooltip formatter={(v) => `₹${v.toFixed(1)} Cr`} />
-                <Legend />
+                <Tooltip formatter={v => `₹${v}Cr`} />
               </PieChart>
             </ResponsiveContainer>
           </div>
-        </ChartCard>
+          <Insights items={[
+            { label: "LAP Dominant", text: `LAP at ${((totalLAP/totalVol)*100).toFixed(0)}% — over-indexed vs typical industry mix` },
+            { label: "HL Opportunity", text: `HL under-represented at ${((totalHL/totalVol)*100).toFixed(0)}% — room to grow` },
+          ]} />
+        </Card>
       </div>
 
-      <ChartCard title="HL vs LAP Monthly Split — 6 Month View (₹ Cr)" fullWidth>
-        <ResponsiveContainer width="100%" height={230}>
+      <Card title="HL vs LAP Monthly Volume — Stacked (₹ Cr)" span2>
+        <ResponsiveContainer width="100%" height={185}>
           <ComposedChart data={hlLapData}>
             <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
             <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-            <YAxis tick={{ fontSize: 11 }} />
-            <Tooltip formatter={(v) => `₹${v} Cr`} />
-            <Legend />
-            <Bar dataKey="HL" fill="#1A3A5C" stackId="a" radius={[0, 0, 0, 0]} />
-            <Bar dataKey="LAP" fill="#7C3AED" stackId="a" radius={[3, 3, 0, 0]} />
-            <Line type="monotone" dataKey="Total" stroke="#E8A020" strokeWidth={2.5} dot={{ r: 4 }} />
+            <YAxis hide />
+            <Tooltip formatter={v => `₹${v}Cr`} />
+            <Legend iconSize={10} wrapperStyle={{ fontSize: 11 }} />
+            <Bar dataKey="HL" fill="#1A3A5C" stackId="a">
+              <LabelList dataKey="HL" position="insideTop" formatter={v => `₹${v}`} style={{ fontSize: 9, fill: "#fff", fontWeight: 600 }} />
+            </Bar>
+            <Bar dataKey="LAP" fill="#7C3AED" stackId="a" radius={[3,3,0,0]}>
+              <LabelList dataKey="LAP" position="insideTop" formatter={v => `₹${v}`} style={{ fontSize: 9, fill: "#fff", fontWeight: 600 }} />
+            </Bar>
+            <Line type="monotone" dataKey="Total" stroke="#E8A020" strokeWidth={2.5} dot={{ r: 4 }} name="Total">
+              <LabelList dataKey="Total" position="top" formatter={v => `₹${v}`} style={{ fontSize: 10, fill: "#92400E", fontWeight: 700 }} />
+            </Line>
           </ComposedChart>
         </ResponsiveContainer>
-      </ChartCard>
+        <Insights items={[
+          { label: "Peak Mar", text: `Combined ₹${hlLapData.find(d=>d.month==="Mar")?.Total}Cr in Mar — both HL and LAP contributed` },
+          { label: "LAP Growth Engine", text: "LAP is the primary growth driver; HL is consistent but lower velocity" },
+          { label: "Q1 FY'27", text: `May total ₹${hlLapData.find(d=>d.month==="May")?.Total}Cr — recovering from Apr reset` },
+        ]} />
+      </Card>
     </div>
   );
 }
 
+// ─── SECTION 5: VISITS & LOCATIONS ───────────────────────────────────────────
 function OperationsSection({ data }) {
   const { visits, loginDisb, locations } = data;
-
   const top5 = locations?.slice(0, 5) || [];
   const bottom5 = locations?.slice(-5).reverse() || [];
 
-  // State aggregation
   const stateMap = {};
-  locations?.forEach(l => {
-    stateMap[l.state] = (stateMap[l.state] || 0) + l.amount;
-  });
-  const stateData = Object.entries(stateMap).map(([state, amount]) => ({ state: state.length > 10 ? state.slice(0, 10) + "." : state, amount: +amount.toFixed(2) }))
-    .sort((a, b) => b.amount - a.amount).slice(0, 8);
+  locations?.forEach(l => { stateMap[l.state] = (stateMap[l.state] || 0) + l.amount; });
+  const stateData = Object.entries(stateMap)
+    .map(([state, amount]) => ({ state: state.length > 9 ? state.slice(0, 9) + "." : state, amount: +amount.toFixed(1) }))
+    .sort((a, b) => b.amount - a.amount).slice(0, 7);
+
+  const opsData = visits?.map((v, i) => ({
+    month: v.month, Visits: v.visits,
+    Login: loginDisb?.[i]?.login || 0, Disb: loginDisb?.[i]?.disb || 0,
+  })) || [];
 
   return (
     <div>
-      <SectionHeader icon="🗺️" title="Visits, Logins, Disbursals & Locations" subtitle="Operational footprint — 6 month view" accent="#0EA5E9" />
-
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 14, marginBottom: 24 }}>
-        <KPICard label="Total Visits (6M)" value={sum(visits || [], "visits").toLocaleString()} sub="Sampark engagements" color="#0EA5E9" />
-        <KPICard label="Total Logins (6M)" value={sum(loginDisb || [], "login").toLocaleString()} color="#1A3A5C" />
-        <KPICard label="Total Disbursals (6M)" value={sum(loginDisb || [], "disb").toLocaleString()} color="#16A34A" />
-        <KPICard label="Top City" value={locations?.[0]?.city || "—"} sub={`₹${locations?.[0]?.amount?.toFixed(2)}Cr`} color="#E8A020" />
+      <SectionTitle icon="🗺️" title="Visits, Logins, Disbursals & Locations" sub="Operational footprint across 6 months" accent="#0EA5E9" />
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginBottom: 16 }}>
+        <KPI label="Total Visits (6M)" value={sum(visits||[],"visits").toLocaleString()} sub="Sampark engagements" color="#0EA5E9" />
+        <KPI label="Total Logins (6M)" value={sum(loginDisb||[],"login").toLocaleString()} color="#1A3A5C" />
+        <KPI label="Total Disbursals (6M)" value={sum(loginDisb||[],"disb").toLocaleString()} color="#16A34A" />
+        <KPI label="Top City" value={locations?.[0]?.city||"—"} sub={`₹${locations?.[0]?.amount?.toFixed(2)}Cr`} color="#E8A020" />
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 18, marginBottom: 18 }}>
-        {/* Visits trend */}
-        <ChartCard title="Visit (Sampark) Engagement Trend">
-          <ResponsiveContainer width="100%" height={210}>
-            <ComposedChart data={visits}>
-              <defs>
-                <linearGradient id="visitGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="#0EA5E9" stopOpacity={0.25} />
-                  <stop offset="95%" stopColor="#0EA5E9" stopOpacity={0} />
-                </linearGradient>
-              </defs>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
+        <Card title="Sampark Visit Engagement — Monthly Trend">
+          <ResponsiveContainer width="100%" height={175}>
+            <BarChart data={visits} barCategoryGap="35%">
               <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-              <XAxis dataKey="month" tick={{ fontSize: 10 }} />
-              <YAxis tick={{ fontSize: 11 }} />
+              <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+              <YAxis hide />
               <Tooltip />
-              <Area type="monotone" dataKey="visits" fill="url(#visitGrad)" stroke="#0EA5E9" strokeWidth={2.5} dot={{ r: 4, fill: "#0EA5E9" }} name="Visits" />
-            </ComposedChart>
-          </ResponsiveContainer>
-        </ChartCard>
-
-        {/* Login vs Disb trend */}
-        <ChartCard title="Login vs Disbursal Count Trend">
-          <ResponsiveContainer width="100%" height={210}>
-            <LineChart data={loginDisb}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
-              <XAxis dataKey="month" tick={{ fontSize: 10 }} />
-              <YAxis tick={{ fontSize: 11 }} />
-              <Tooltip />
-              <Legend />
-              <Line type="monotone" dataKey="login" stroke="#1A3A5C" strokeWidth={2.5} dot={{ r: 4 }} name="Logins" />
-              <Line type="monotone" dataKey="disb" stroke="#16A34A" strokeWidth={2.5} dot={{ r: 4 }} name="Disbursals" />
-            </LineChart>
-          </ResponsiveContainer>
-        </ChartCard>
-      </div>
-
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 18 }}>
-        {/* Top 5 cities */}
-        <ChartCard title="🏙 Top 5 Cities">
-          {top5.map((loc, i) => (
-            <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: "1px solid #F1F5F9" }}>
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 600, color: "#0F172A" }}>{loc.city}</div>
-                <div style={{ fontSize: 11, color: "#94A3B8" }}>{loc.state}</div>
-              </div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: "#16A34A" }}>₹{loc.amount.toFixed(2)}Cr</div>
-            </div>
-          ))}
-        </ChartCard>
-
-        {/* Bottom 5 cities */}
-        <ChartCard title="📍 Focus Cities (Lower Volume)">
-          {bottom5.map((loc, i) => (
-            <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 0", borderBottom: "1px solid #F1F5F9" }}>
-              <div>
-                <div style={{ fontSize: 13, fontWeight: 600, color: "#0F172A" }}>{loc.city}</div>
-                <div style={{ fontSize: 11, color: "#94A3B8" }}>{loc.state}</div>
-              </div>
-              <div style={{ fontSize: 13, fontWeight: 700, color: "#E8A020" }}>₹{loc.amount.toFixed(2)}Cr</div>
-            </div>
-          ))}
-        </ChartCard>
-
-        {/* State wise */}
-        <ChartCard title="State-wise Distribution (₹ Cr)">
-          <ResponsiveContainer width="100%" height={220}>
-            <BarChart data={stateData} layout="vertical" barCategoryGap="20%">
-              <XAxis type="number" tick={{ fontSize: 9 }} />
-              <YAxis type="category" dataKey="state" tick={{ fontSize: 10 }} width={72} />
-              <Tooltip formatter={(v) => `₹${v} Cr`} />
-              <Bar dataKey="amount" radius={[0, 4, 4, 0]}>
-                {stateData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
+              <Bar dataKey="visits" name="Visits" radius={[5,5,0,0]}>
+                {visits?.map((_, i) => <Cell key={i} fill={COLORS[i % 4]} />)}
+                <LabelList dataKey="visits" position="top" style={{ fontSize: 10, fontWeight: 700 }} />
               </Bar>
             </BarChart>
           </ResponsiveContainer>
-        </ChartCard>
+          <Insights items={[
+            { label: "Strong Growth", text: `FY'27 visits surging — Apr 1,770 → May 2,715 (+53% month-on-month)` },
+            { label: "Engagement Up", text: "FY'26 avg 1,900/month vs FY'25 avg 1,100/month — consistent engagement growth" },
+            { label: "May Peak", text: "May '27 is the highest visit count in the 6M window — field team in full swing" },
+          ]} />
+        </Card>
+
+        <Card title="Login vs Disbursal vs Visits — Combined View">
+          <ResponsiveContainer width="100%" height={175}>
+            <BarChart data={opsData} barCategoryGap="20%">
+              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
+              <XAxis dataKey="month" tick={{ fontSize: 11 }} />
+              <YAxis hide />
+              <Tooltip />
+              <Legend iconSize={10} wrapperStyle={{ fontSize: 11 }} />
+              <Bar dataKey="Login" fill="#1A3A5C" radius={[3,3,0,0]}>
+                <LabelList dataKey="Login" position="top" style={{ fontSize: 9, fill: "#1A3A5C", fontWeight: 700 }} />
+              </Bar>
+              <Bar dataKey="Disb" fill="#16A34A" radius={[3,3,0,0]}>
+                <LabelList dataKey="Disb" position="top" style={{ fontSize: 9, fill: "#16A34A", fontWeight: 700 }} />
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+          <Insights items={[
+            { label: "Mar Best", text: `Mar had ${loginDisb?.find(d=>d.month==="Mar")?.login||0} logins — highest in 6 months` },
+            { label: "Apr–May Dip", text: "Disbursals dipped in Apr–May despite steady logins — processing lag concern" },
+            { label: "Balance", text: "Mar and Feb show best login-to-disbursal balance in the period" },
+          ]} />
+        </Card>
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 16 }}>
+        <Card title="🏙 Top 5 Cities by Volume">
+          {top5.map((loc, i) => (
+            <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "7px 0", borderBottom: "1px solid #F1F5F9" }}>
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 600, color: "#0F172A" }}>{loc.city}</div>
+                <div style={{ fontSize: 10, color: "#94A3B8" }}>{loc.state}</div>
+              </div>
+              <div style={{ fontSize: 12, fontWeight: 800, color: "#16A34A" }}>₹{loc.amount}Cr</div>
+            </div>
+          ))}
+          <Insights items={[
+            { label: "NCR Dominates", text: "Delhi + Gurugram account for largest share — strong NCR presence" },
+          ]} />
+        </Card>
+
+        <Card title="📍 Focus Cities (Low Volume)">
+          {bottom5.map((loc, i) => (
+            <div key={i} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "7px 0", borderBottom: "1px solid #F1F5F9" }}>
+              <div>
+                <div style={{ fontSize: 12, fontWeight: 600, color: "#0F172A" }}>{loc.city}</div>
+                <div style={{ fontSize: 10, color: "#94A3B8" }}>{loc.state}</div>
+              </div>
+              <div style={{ fontSize: 12, fontWeight: 800, color: "#E8A020" }}>₹{loc.amount}Cr</div>
+            </div>
+          ))}
+          <Insights items={[
+            { label: "Growth Zones", text: "These cities have headroom — targeted activation could 2-3x their contribution" },
+          ]} />
+        </Card>
+
+        <Card title="State-wise Distribution (₹ Cr)">
+          <ResponsiveContainer width="100%" height={175}>
+            <BarChart data={stateData} layout="vertical" barCategoryGap="20%">
+              <XAxis type="number" hide />
+              <YAxis type="category" dataKey="state" tick={{ fontSize: 10 }} width={65} />
+              <Tooltip formatter={v => `₹${v}Cr`} />
+              <Bar dataKey="amount" radius={[0,4,4,0]}>
+                {stateData.map((_, i) => <Cell key={i} fill={COLORS[i % COLORS.length]} />)}
+                <LabelList dataKey="amount" position="right" formatter={v => `₹${v}`} style={{ fontSize: 9, fontWeight: 700 }} />
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+          <Insights items={[
+            { label: "Concentration", text: "Top 3 states contribute majority — geographic diversification needed" },
+          ]} />
+        </Card>
       </div>
     </div>
   );
 }
 
+// ─── SECTION 6: GOALS & TARGETS ───────────────────────────────────────────────
 function GoalsSection({ data }) {
-  const { fy27Targets, aop, bizTrend, growth } = data;
-
+  const { fy27Targets, bizTrend } = data;
   const targets = fy27Targets?.monthly || [];
+  const avgMonthly = sum(bizTrend||[], "value") / (bizTrend?.length || 1);
+  const projectedFY27 = +(avgMonthly * 12).toFixed(0);
 
-  // Expected YOY full year — project from current run rate
-  const totalSix = sum(bizTrend || [], "value");
-  const projectedFY27 = totalSix > 0 ? (totalSix / 2) * 12 : 0;
-
-  const goalCards = [
-    { label: "June '26 AOP 1 Target", value: `₹${fy27Targets?.monthly?.[2]?.aop1?.toFixed(0) || "—"}Cr`, icon: "🎯", color: "#1A3A5C" },
-    { label: "June '26 AOP 2 Target", value: `₹${fy27Targets?.monthly?.[2]?.aop2?.toFixed(0) || "—"}Cr`, icon: "🚀", color: "#7C3AED" },
-    { label: "FY'27 Annual AOP 1", value: `₹${fy27Targets?.aop1Annual?.toFixed(0) || "—"}Cr`, icon: "📅", color: "#16A34A" },
-    { label: "FY'27 Annual AOP 2", value: `₹${fy27Targets?.aop2Annual?.toFixed(0) || "—"}Cr`, icon: "💎", color: "#E8A020" },
+  const trackData = [
+    { month: "Apr", Actual: bizTrend?.find(b=>b.month==="Apr")?.value || 0, "AOP 1": targets[0]?.aop1 || 0, "AOP 2": targets[0]?.aop2 || 0 },
+    { month: "May", Actual: bizTrend?.find(b=>b.month==="May")?.value || 0, "AOP 1": targets[1]?.aop1 || 0, "AOP 2": targets[1]?.aop2 || 0 },
+    { month: "Jun (Target)", Actual: null, "AOP 1": targets[2]?.aop1 || 0, "AOP 2": targets[2]?.aop2 || 0 },
   ];
 
-  const targetChartData = [
-    { month: "Apr '26", actual: bizTrend?.[3]?.value || 0, aop1: targets[0]?.aop1 || 0, aop2: targets[0]?.aop2 || 0 },
-    { month: "May '26", actual: bizTrend?.[4]?.value || 0, aop1: targets[1]?.aop1 || 0, aop2: targets[1]?.aop2 || 0 },
-    { month: "Jun '26", actual: null, aop1: targets[2]?.aop1 || 0, aop2: targets[2]?.aop2 || 0 },
-  ];
+  const aprActual = bizTrend?.find(b=>b.month==="Apr")?.value || 0;
+  const mayActual = bizTrend?.find(b=>b.month==="May")?.value || 0;
+  const aprAop1 = targets[0]?.aop1 || 1;
+  const mayAop1 = targets[1]?.aop1 || 1;
 
   return (
     <div>
-      <SectionHeader icon="🎯" title="Goals for June & FY'27 Outlook" subtitle="Targets, projections & expected full-year trajectory" accent="#16A34A" />
+      <SectionTitle icon="🎯" title="Goals for June & FY'27 Outlook" sub="Monthly targets, projections & full-year trajectory" accent="#16A34A" />
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 14, marginBottom: 24 }}>
-        {goalCards.map((g, i) => (
-          <div key={i} style={{
-            background: "linear-gradient(135deg, #fff 60%, #F8FAFC)",
-            borderRadius: 12, padding: "18px 20px",
-            borderTop: `4px solid ${g.color}`,
-            boxShadow: "0 2px 12px rgba(0,0,0,0.07)",
-          }}>
-            <div style={{ fontSize: 22, marginBottom: 8 }}>{g.icon}</div>
-            <div style={{ fontSize: 11, color: "#64748B", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 6 }}>{g.label}</div>
-            <div style={{ fontSize: 26, fontWeight: 800, color: g.color }}>{g.value}</div>
-          </div>
-        ))}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginBottom: 16 }}>
+        <div style={{ background: "linear-gradient(135deg, #1A3A5C, #0F2744)", borderRadius: 10, padding: "14px 16px", color: "#fff" }}>
+          <div style={{ fontSize: 10, color: "#94A3B8", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 4 }}>June AOP 1 Target</div>
+          <div style={{ fontSize: 24, fontWeight: 900 }}>₹{targets[2]?.aop1?.toFixed(0)||"—"}Cr</div>
+          <div style={{ fontSize: 11, color: "#94A3B8", marginTop: 4 }}>Monthly stretch goal</div>
+        </div>
+        <div style={{ background: "linear-gradient(135deg, #7C3AED, #5B21B6)", borderRadius: 10, padding: "14px 16px", color: "#fff" }}>
+          <div style={{ fontSize: 10, color: "#C4B5FD", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 4 }}>June AOP 2 Target</div>
+          <div style={{ fontSize: 24, fontWeight: 900 }}>₹{targets[2]?.aop2?.toFixed(0)||"—"}Cr</div>
+          <div style={{ fontSize: 11, color: "#C4B5FD", marginTop: 4 }}>Aspirational target</div>
+        </div>
+        <div style={{ background: "linear-gradient(135deg, #16A34A, #15803D)", borderRadius: 10, padding: "14px 16px", color: "#fff" }}>
+          <div style={{ fontSize: 10, color: "#BBF7D0", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 4 }}>FY'27 AOP 1 Annual</div>
+          <div style={{ fontSize: 24, fontWeight: 900 }}>₹{fy27Targets?.aop1Annual?.toFixed(0)||"—"}Cr</div>
+          <div style={{ fontSize: 11, color: "#BBF7D0", marginTop: 4 }}>Full year budget</div>
+        </div>
+        <div style={{ background: "linear-gradient(135deg, #E8A020, #D97706)", borderRadius: 10, padding: "14px 16px", color: "#fff" }}>
+          <div style={{ fontSize: 10, color: "#FEF3C7", textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 4 }}>Projected Run Rate</div>
+          <div style={{ fontSize: 24, fontWeight: 900 }}>₹{projectedFY27}Cr</div>
+          <div style={{ fontSize: 11, color: "#FEF3C7", marginTop: 4 }}>Annualised 6M avg × 12</div>
+        </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "3fr 2fr", gap: 18, marginBottom: 18 }}>
-        {/* Target vs Actual */}
-        <ChartCard title="Q1 FY'27 — Actual vs AOP Targets (₹ Cr)">
-          <ResponsiveContainer width="100%" height={230}>
-            <ComposedChart data={targetChartData}>
+      <div style={{ display: "grid", gridTemplateColumns: "3fr 2fr", gap: 16, marginBottom: 16 }}>
+        <Card title="Q1 FY'27 Actuals vs AOP Targets (₹ Cr)">
+          <ResponsiveContainer width="100%" height={195}>
+            <BarChart data={trackData} barCategoryGap="25%">
               <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" />
               <XAxis dataKey="month" tick={{ fontSize: 11 }} />
-              <YAxis tick={{ fontSize: 11 }} />
-              <Tooltip formatter={(v) => v != null ? `₹${Number(v).toFixed(1)} Cr` : "Upcoming"} />
-              <Legend />
-              <Bar dataKey="aop1" fill="#CBD5E1" name="AOP 1 Target" radius={[3, 3, 0, 0]} />
-              <Bar dataKey="aop2" fill="#E2E8F0" name="AOP 2 Target" radius={[3, 3, 0, 0]} />
-              <Line type="monotone" dataKey="actual" stroke="#16A34A" strokeWidth={3} dot={{ r: 5, fill: "#16A34A" }} name="Actual" connectNulls={false} strokeDasharray="0" />
-            </ComposedChart>
+              <YAxis hide />
+              <Tooltip formatter={v => v != null ? `₹${Number(v).toFixed(1)}Cr` : "Upcoming"} />
+              <Legend iconSize={10} wrapperStyle={{ fontSize: 11 }} />
+              <Bar dataKey="AOP 1" fill="#CBD5E1" radius={[3,3,0,0]}>
+                <LabelList dataKey="AOP 1" position="top" formatter={v => `₹${v}`} style={{ fontSize: 9, fill: "#64748B" }} />
+              </Bar>
+              <Bar dataKey="AOP 2" fill="#E2E8F0" radius={[3,3,0,0]}>
+                <LabelList dataKey="AOP 2" position="top" formatter={v => `₹${v}`} style={{ fontSize: 9, fill: "#94A3B8" }} />
+              </Bar>
+              <Bar dataKey="Actual" fill="#16A34A" radius={[3,3,0,0]}>
+                <LabelList dataKey="Actual" position="top" formatter={v => v != null ? `₹${v}` : "TBD"} style={{ fontSize: 10, fill: "#16A34A", fontWeight: 700 }} />
+              </Bar>
+            </BarChart>
           </ResponsiveContainer>
-        </ChartCard>
+          <Insights items={[
+            { label: "Apr Tracking", text: `₹${aprActual}Cr vs ₹${aprAop1}Cr AOP1 — ${((aprActual/aprAop1)*100).toFixed(0)}% of target achieved` },
+            { label: "May Tracking", text: `₹${mayActual}Cr vs ₹${mayAop1}Cr AOP1 — ${((mayActual/mayAop1)*100).toFixed(0)}% of target achieved` },
+            { label: "June Push", text: `Need ₹${targets[2]?.aop1?.toFixed(0)}Cr in June to stay on AOP1 pace — strong pipeline critical` },
+          ]} />
+        </Card>
 
-        {/* Projection card */}
-        <ChartCard title="FY'27 Full Year Projection">
-          <div style={{ padding: "12px 0" }}>
-            <div style={{ textAlign: "center", marginBottom: 20 }}>
-              <div style={{ fontSize: 11, color: "#64748B", fontWeight: 600, textTransform: "uppercase", letterSpacing: "0.06em" }}>Projected Annual Run Rate</div>
-              <div style={{ fontSize: 36, fontWeight: 900, color: "#16A34A", margin: "8px 0" }}>₹{projectedFY27.toFixed(0)}Cr</div>
-              <div style={{ fontSize: 12, color: "#94A3B8" }}>Based on 6M avg × 12</div>
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              {[
-                { label: "AOP 1 Budget", value: fy27Targets?.aop1Annual, color: "#1A3A5C" },
-                { label: "AOP 2 Budget", value: fy27Targets?.aop2Annual, color: "#7C3AED" },
-              ].map((item, i) => (
-                <div key={i}>
-                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
-                    <span style={{ fontSize: 12, color: "#64748B" }}>{item.label}</span>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: item.color }}>₹{item.value}Cr</span>
+        {/* Progress bars */}
+        <Card title="FY'27 Annual Tracking">
+          <div style={{ paddingTop: 8 }}>
+            {[
+              { label: "AOP 1 Tracking", budget: fy27Targets?.aop1Annual, color: "#1A3A5C" },
+              { label: "AOP 2 Tracking", budget: fy27Targets?.aop2Annual, color: "#7C3AED" },
+            ].map((item, i) => {
+              const pct = Math.min(100, (projectedFY27 / (item.budget || 1)) * 100);
+              return (
+                <div key={i} style={{ marginBottom: 20 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 5 }}>
+                    <span style={{ fontSize: 11, fontWeight: 600, color: "#64748B" }}>{item.label}</span>
+                    <span style={{ fontSize: 11, fontWeight: 700, color: item.color }}>₹{item.budget}Cr</span>
                   </div>
-                  <div style={{ height: 8, background: "#F1F5F9", borderRadius: 4, overflow: "hidden" }}>
-                    <div style={{
-                      width: `${Math.min(100, (projectedFY27 / (item.value || 1)) * 100)}%`,
-                      height: "100%", background: item.color, borderRadius: 4,
-                      transition: "width 0.6s ease",
-                    }} />
+                  <div style={{ height: 10, background: "#F1F5F9", borderRadius: 5, overflow: "hidden", marginBottom: 4 }}>
+                    <div style={{ width: `${pct}%`, height: "100%", background: `linear-gradient(90deg, ${item.color}, ${item.color}99)`, borderRadius: 5 }} />
                   </div>
-                  <div style={{ fontSize: 11, color: "#94A3B8", marginTop: 3 }}>
-                    {((projectedFY27 / (item.value || 1)) * 100).toFixed(1)}% tracking
-                  </div>
+                  <div style={{ fontSize: 11, color: "#94A3B8" }}>{pct.toFixed(1)}% run rate tracking</div>
                 </div>
-              ))}
+              );
+            })}
+            <div style={{ marginTop: 16, padding: "10px 12px", background: "#F0FDF4", borderRadius: 8 }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: "#166534", marginBottom: 3 }}>Projected FY'27</div>
+              <div style={{ fontSize: 20, fontWeight: 900, color: "#16A34A" }}>₹{projectedFY27}Cr</div>
+              <div style={{ fontSize: 10, color: "#22C55E" }}>Based on 6M average × 12</div>
             </div>
           </div>
-        </ChartCard>
+        </Card>
       </div>
 
       {/* Monthly targets table */}
-      <ChartCard title="Monthly Target Schedule — FY'27 AOP" fullWidth>
-        <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
-            <thead>
-              <tr style={{ background: "#F8FAFC" }}>
-                {["Month", "AOP 1 Target (₹Cr)", "AOP 2 Target (₹Cr)", "Status"].map(h => (
-                  <th key={h} style={{ padding: "10px 16px", textAlign: "left", fontWeight: 700, color: "#475569", fontSize: 11, textTransform: "uppercase", letterSpacing: "0.05em" }}>{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {targets.map((t, i) => {
-                const actual = i === 0 ? bizTrend?.[3]?.value : i === 1 ? bizTrend?.[4]?.value : null;
-                const achieved = actual != null && actual >= t.aop1;
-                return (
-                  <tr key={i} style={{ borderBottom: "1px solid #F1F5F9" }}>
-                    <td style={{ padding: "10px 16px", fontWeight: 600, color: "#0F172A" }}>{t.month}</td>
-                    <td style={{ padding: "10px 16px", color: "#1A3A5C", fontWeight: 600 }}>₹{t.aop1?.toFixed(1)}</td>
-                    <td style={{ padding: "10px 16px", color: "#7C3AED", fontWeight: 600 }}>₹{t.aop2?.toFixed(1)}</td>
-                    <td style={{ padding: "10px 16px" }}>
-                      {actual != null ? (
-                        <span style={{
-                          padding: "3px 10px", borderRadius: 20, fontSize: 11, fontWeight: 700,
-                          background: achieved ? "#DCFCE7" : "#FEF3C7",
-                          color: achieved ? "#16A34A" : "#D97706",
-                        }}>
-                          {achieved ? "✅ On Track" : `₹${actual.toFixed(1)}Cr Actual`}
-                        </span>
-                      ) : (
-                        <span style={{ padding: "3px 10px", borderRadius: 20, fontSize: 11, fontWeight: 700, background: "#EFF6FF", color: "#3B82F6" }}>
-                          🎯 Upcoming
-                        </span>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      </ChartCard>
+      <Card title="June 2026 — Monthly Target Schedule" span2>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+          <thead>
+            <tr style={{ background: "#F8FAFC" }}>
+              {["Month","AOP 1 Target","AOP 2 Target","Actual Achieved","vs AOP 1"].map(h => (
+                <th key={h} style={{ padding: "9px 14px", textAlign: "left", fontWeight: 700, color: "#475569", fontSize: 10, textTransform: "uppercase", letterSpacing: "0.05em" }}>{h}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {targets.map((t, i) => {
+              const actual = i === 0 ? (bizTrend?.find(b=>b.month==="Apr")?.value || null)
+                           : i === 1 ? (bizTrend?.find(b=>b.month==="May")?.value || null) : null;
+              const onTrack = actual != null && actual >= t.aop1;
+              return (
+                <tr key={i} style={{ borderBottom: "1px solid #F1F5F9" }}>
+                  <td style={{ padding: "9px 14px", fontWeight: 700, color: "#0F172A" }}>{t.month}</td>
+                  <td style={{ padding: "9px 14px", color: "#1A3A5C", fontWeight: 600 }}>₹{t.aop1?.toFixed(1)}Cr</td>
+                  <td style={{ padding: "9px 14px", color: "#7C3AED", fontWeight: 600 }}>₹{t.aop2?.toFixed(1)}Cr</td>
+                  <td style={{ padding: "9px 14px", fontWeight: 700, color: actual ? "#0F172A" : "#94A3B8" }}>
+                    {actual != null ? `₹${actual.toFixed(1)}Cr` : "—"}
+                  </td>
+                  <td style={{ padding: "9px 14px" }}>
+                    {actual != null ? (
+                      <span style={{ padding: "3px 10px", borderRadius: 20, fontSize: 10, fontWeight: 700, background: onTrack ? "#DCFCE7" : "#FEF3C7", color: onTrack ? "#16A34A" : "#D97706" }}>
+                        {onTrack ? "✅ On Track" : `${((actual/t.aop1)*100).toFixed(0)}% — Needs Push`}
+                      </span>
+                    ) : (
+                      <span style={{ padding: "3px 10px", borderRadius: 20, fontSize: 10, fontWeight: 700, background: "#EFF6FF", color: "#3B82F6" }}>🎯 Upcoming</span>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        <Insights items={[
+          { label: "June Priority", text: `Must hit ₹${targets[2]?.aop1?.toFixed(0)}Cr (AOP1) or ₹${targets[2]?.aop2?.toFixed(0)}Cr (AOP2) — plan backwards from there` },
+          { label: "YTD Gap", text: `If Jun hits AOP1, FY'27 Q1 closes at ~₹${((aprActual||0)+(mayActual||0)+(targets[2]?.aop1||0)).toFixed(0)}Cr total` },
+          { label: "Annual Pace", text: `On current run rate, FY'27 projects to ₹${projectedFY27}Cr — ${((projectedFY27/(fy27Targets?.aop1Annual||1))*100).toFixed(0)}% of AOP1` },
+        ]} />
+      </Card>
     </div>
   );
 }
 
-// ─── MAIN APP ─────────────────────────────────────────────────────────────────
-const NAV_ITEMS = [
-  { id: "leaders", icon: "✉️", label: "From the Leader's Desk" },
-  { id: "well", icon: "🏆", label: "What Went Well" },
-  { id: "better", icon: "📈", label: "What Could Be Better" },
-  { id: "market", icon: "📊", label: "Market Share & Growth" },
-  { id: "operations", icon: "🗺️", label: "Visits & Locations" },
-  { id: "goals", icon: "🎯", label: "Goals & Targets" },
+// ─── NAV & APP ────────────────────────────────────────────────────────────────
+const NAV = [
+  { id: "leaders",    icon: "✉️",  label: "Leader's Desk" },
+  { id: "well",       icon: "🏆",  label: "What Went Well" },
+  { id: "better",     icon: "⚠️",  label: "Could Be Better" },
+  { id: "market",     icon: "📊",  label: "Market & Growth" },
+  { id: "operations", icon: "🗺️",  label: "Visits & Locations" },
+  { id: "goals",      icon: "🎯",  label: "Goals & Targets" },
 ];
 
 export default function Newsletter() {
   const [excelData, setExcelData] = useState(null);
-  const [dsaName, setDsaName] = useState("");
-  const [activeSection, setActiveSection] = useState("leaders");
-  const [loading, setLoading] = useState(false);
+  const [dsaName, setDsaName]     = useState("");
+  const [active, setActive]       = useState("leaders");
+  const [loading, setLoading]     = useState(false);
   const [exporting, setExporting] = useState(false);
-  const contentRef = useRef(null);
-  const fileInputRef = useRef(null);
+  const fileRef = useRef(null);
 
   const handleFile = useCallback((e) => {
     const file = e.target.files[0];
@@ -929,31 +970,27 @@ export default function Newsletter() {
         setExcelData(parsed);
         setDsaName(parsed.aop?.dsaName || "DSA Partner");
       } catch (err) {
-        alert("Error reading Excel file: " + err.message);
-      } finally {
-        setLoading(false);
-      }
+        alert("Error reading file: " + err.message);
+      } finally { setLoading(false); }
     };
     reader.readAsArrayBuffer(file);
   }, []);
 
   const handleExport = useCallback(() => {
     setExporting(true);
-    setTimeout(() => {
-      window.print();
-      setExporting(false);
-    }, 300);
+    setTimeout(() => { window.print(); setExporting(false); }, 200);
   }, []);
 
   const renderSection = () => {
     if (!excelData) return null;
-    switch (activeSection) {
-      case "leaders": return <LeadersDeskSection dsaName={dsaName} />;
-      case "well": return <WhatWentWellSection data={excelData} />;
-      case "better": return <WhatCouldBeBetterSection data={excelData} />;
-      case "market": return <DisbursalMarketSection data={excelData} />;
-      case "operations": return <OperationsSection data={excelData} />;
-      case "goals": return <GoalsSection data={excelData} />;
+    const props = { data: excelData, dsaName };
+    switch (active) {
+      case "leaders":    return <LeadersDeskSection {...props} />;
+      case "well":       return <WhatWentWellSection {...props} />;
+      case "better":     return <WhatCouldBeBetterSection {...props} />;
+      case "market":     return <DisbursalMarketSection {...props} />;
+      case "operations": return <OperationsSection {...props} />;
+      case "goals":      return <GoalsSection {...props} />;
       default: return null;
     }
   };
@@ -962,147 +999,96 @@ export default function Newsletter() {
     <>
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
-        * { box-sizing: border-box; margin: 0; padding: 0; }
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: 'Inter', sans-serif; background: #F1F5F9; }
-
         @media print {
           .no-print { display: none !important; }
-          .print-content { margin: 0 !important; padding: 20px !important; background: #fff !important; }
-          body { background: #fff !important; }
+          .print-wrap { margin-left: 0 !important; }
+          .print-area { padding: 16px !important; background: #fff !important; }
+          body { background: #fff !important; font-size: 11px !important; }
           * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+          @page { margin: 10mm; size: A4 landscape; }
         }
       `}</style>
 
-      <div style={{ display: "flex", minHeight: "100vh", fontFamily: "'Inter', sans-serif" }}>
-
-        {/* ── SIDEBAR ── */}
+      <div style={{ display: "flex", minHeight: "100vh" }}>
+        {/* SIDEBAR */}
         <div className="no-print" style={{
-          width: 260, background: "#0F2744", color: "#fff",
+          width: 220, background: "#0F2744", color: "#fff",
           display: "flex", flexDirection: "column",
-          position: "fixed", top: 0, left: 0, bottom: 0, zIndex: 100,
-          overflowY: "auto",
+          position: "fixed", top: 0, left: 0, bottom: 0, zIndex: 100, overflowY: "auto",
         }}>
-          {/* Logo area */}
-          <div style={{ padding: "24px 20px 20px", borderBottom: "1px solid rgba(255,255,255,0.1)" }}>
-            {BRAND.logo ? (
-              <img src={BRAND.logo} alt="Logo" style={{ height: 40, marginBottom: 12 }} />
-            ) : (
-              <div style={{
-                width: 44, height: 44, borderRadius: 10,
-                background: "linear-gradient(135deg, #E8A020, #F59E0B)",
-                display: "flex", alignItems: "center", justifyContent: "center",
-                fontSize: 20, fontWeight: 900, color: "#1A3A5C", marginBottom: 12,
-              }}>U</div>
-            )}
-            <div style={{ fontSize: 14, fontWeight: 800, color: "#fff", lineHeight: 1.2 }}>DSA Newsletter</div>
-            <div style={{ fontSize: 11, color: "#94A3B8", marginTop: 3 }}>June 2026 Edition</div>
+          <div style={{ padding: "20px 16px 16px", borderBottom: "1px solid rgba(255,255,255,0.1)" }}>
+            {BRAND.logo
+              ? <img src={BRAND.logo} alt="Logo" style={{ height: 36, marginBottom: 10 }} />
+              : <div style={{ width: 40, height: 40, borderRadius: 8, background: "linear-gradient(135deg,#E8A020,#F59E0B)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 18, fontWeight: 900, color: "#1A3A5C", marginBottom: 10 }}>U</div>
+            }
+            <div style={{ fontSize: 13, fontWeight: 800, color: "#fff" }}>DSA Newsletter</div>
+            <div style={{ fontSize: 10, color: "#94A3B8", marginTop: 2 }}>June 2026 Edition</div>
           </div>
 
-          {/* DSA Name */}
           {dsaName && (
-            <div style={{ padding: "12px 20px", background: "rgba(232,160,32,0.15)", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
-              <div style={{ fontSize: 10, color: "#94A3B8", textTransform: "uppercase", letterSpacing: "0.08em" }}>DSA Partner</div>
-              <div style={{ fontSize: 14, fontWeight: 700, color: "#E8A020", marginTop: 2 }}>{dsaName}</div>
+            <div style={{ padding: "10px 16px", background: "rgba(232,160,32,0.15)", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+              <div style={{ fontSize: 9, color: "#94A3B8", textTransform: "uppercase", letterSpacing: "0.08em" }}>DSA Partner</div>
+              <div style={{ fontSize: 13, fontWeight: 700, color: "#E8A020", marginTop: 1 }}>{dsaName}</div>
             </div>
           )}
 
-          {/* Nav */}
-          <nav style={{ flex: 1, padding: "12px 0" }}>
-            {NAV_ITEMS.map(item => (
-              <button key={item.id} onClick={() => setActiveSection(item.id)}
-                disabled={!excelData}
+          <nav style={{ flex: 1, padding: "10px 0" }}>
+            {NAV.map(item => (
+              <button key={item.id} onClick={() => setActive(item.id)} disabled={!excelData}
                 style={{
-                  width: "100%", background: activeSection === item.id ? "rgba(232,160,32,0.2)" : "transparent",
+                  width: "100%", background: active === item.id ? "rgba(232,160,32,0.2)" : "transparent",
                   border: "none", cursor: excelData ? "pointer" : "not-allowed",
-                  borderLeft: `3px solid ${activeSection === item.id ? "#E8A020" : "transparent"}`,
-                  padding: "12px 20px", textAlign: "left", display: "flex", alignItems: "center", gap: 10,
-                  transition: "all 0.15s",
-                  opacity: excelData ? 1 : 0.4,
+                  borderLeft: `3px solid ${active === item.id ? "#E8A020" : "transparent"}`,
+                  padding: "11px 16px", textAlign: "left", display: "flex", alignItems: "center", gap: 9,
+                  opacity: excelData ? 1 : 0.4, transition: "all 0.15s",
                 }}>
-                <span style={{ fontSize: 16 }}>{item.icon}</span>
-                <span style={{ fontSize: 13, fontWeight: activeSection === item.id ? 700 : 500, color: activeSection === item.id ? "#E8A020" : "#CBD5E1", lineHeight: 1.3 }}>
+                <span style={{ fontSize: 15 }}>{item.icon}</span>
+                <span style={{ fontSize: 12, fontWeight: active === item.id ? 700 : 500, color: active === item.id ? "#E8A020" : "#CBD5E1", lineHeight: 1.3 }}>
                   {item.label}
                 </span>
               </button>
             ))}
           </nav>
 
-          {/* Upload + Export */}
-          <div style={{ padding: "16px 20px", borderTop: "1px solid rgba(255,255,255,0.1)", display: "flex", flexDirection: "column", gap: 10 }}>
-            <input ref={fileInputRef} type="file" accept=".xlsx,.xls" onChange={handleFile} style={{ display: "none" }} />
-            <button onClick={() => fileInputRef.current?.click()}
-              style={{
-                width: "100%", padding: "10px 0", borderRadius: 8,
-                background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)",
-                color: "#fff", fontSize: 13, fontWeight: 600, cursor: "pointer",
-                display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-              }}>
+          <div style={{ padding: "14px 16px", borderTop: "1px solid rgba(255,255,255,0.1)", display: "flex", flexDirection: "column", gap: 8 }}>
+            <input ref={fileRef} type="file" accept=".xlsx,.xls" onChange={handleFile} style={{ display: "none" }} />
+            <button onClick={() => fileRef.current?.click()} style={{ width: "100%", padding: "9px 0", borderRadius: 7, background: "rgba(255,255,255,0.1)", border: "1px solid rgba(255,255,255,0.2)", color: "#fff", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
               {loading ? "⏳ Loading..." : "📂 Upload Excel"}
             </button>
-            <button onClick={handleExport} disabled={!excelData || exporting}
-              style={{
-                width: "100%", padding: "10px 0", borderRadius: 8,
-                background: excelData ? "linear-gradient(135deg, #E8A020, #F59E0B)" : "rgba(255,255,255,0.1)",
-                border: "none", color: excelData ? "#0F2744" : "#94A3B8",
-                fontSize: 13, fontWeight: 700, cursor: excelData ? "pointer" : "not-allowed",
-                display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-              }}>
+            <button onClick={handleExport} disabled={!excelData || exporting} style={{ width: "100%", padding: "9px 0", borderRadius: 7, background: excelData ? "linear-gradient(135deg,#E8A020,#F59E0B)" : "rgba(255,255,255,0.1)", border: "none", color: excelData ? "#0F2744" : "#94A3B8", fontSize: 12, fontWeight: 700, cursor: excelData ? "pointer" : "not-allowed" }}>
               {exporting ? "⏳ Exporting..." : "📄 Export PDF"}
             </button>
           </div>
         </div>
 
-        {/* ── MAIN CONTENT ── */}
-        <div style={{ marginLeft: 260, flex: 1, minHeight: "100vh" }}>
-
-          {/* Header bar */}
-          <div className="no-print" style={{
-            background: "#fff", borderBottom: "1px solid #E2E8F0",
-            padding: "14px 32px", display: "flex", justifyContent: "space-between", alignItems: "center",
-            position: "sticky", top: 0, zIndex: 50,
-          }}>
+        {/* MAIN */}
+        <div className="print-wrap" style={{ marginLeft: 220, flex: 1 }}>
+          <div className="no-print" style={{ background: "#fff", borderBottom: "1px solid #E2E8F0", padding: "12px 28px", display: "flex", justifyContent: "space-between", alignItems: "center", position: "sticky", top: 0, zIndex: 50 }}>
             <div>
-              <div style={{ fontSize: 18, fontWeight: 800, color: "#0F172A" }}>
-                {NAV_ITEMS.find(n => n.id === activeSection)?.icon} {NAV_ITEMS.find(n => n.id === activeSection)?.label}
+              <div style={{ fontSize: 16, fontWeight: 800, color: "#0F172A" }}>
+                {NAV.find(n => n.id === active)?.icon} {NAV.find(n => n.id === active)?.label}
               </div>
-              {dsaName && <div style={{ fontSize: 12, color: "#64748B" }}>{dsaName} — Q4 FY'26 + Q1 FY'27</div>}
+              {dsaName && <div style={{ fontSize: 11, color: "#64748B" }}>{dsaName} — Q4 FY'26 + Q1 FY'27 (6 months)</div>}
             </div>
-            <div style={{ fontSize: 12, color: "#94A3B8" }}>Data scope: Jan–May 2026 (6 months)</div>
+            <div style={{ fontSize: 11, color: "#94A3B8" }}>Jan–May 2026 data scope</div>
           </div>
 
-          {/* Content */}
-          <div ref={contentRef} className="print-content" style={{ padding: "32px", maxWidth: 1200, margin: "0 auto" }}>
-
+          <div className="print-area" style={{ padding: "24px 28px", maxWidth: 1140, margin: "0 auto" }}>
             {!excelData ? (
-              /* Upload prompt */
-              <div style={{
-                display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center",
-                minHeight: "70vh", textAlign: "center",
-              }}>
-                <div style={{
-                  width: 100, height: 100, borderRadius: "50%",
-                  background: "linear-gradient(135deg, #EFF6FF, #DBEAFE)",
-                  display: "flex", alignItems: "center", justifyContent: "center",
-                  fontSize: 40, marginBottom: 24,
-                }}>📊</div>
-                <h2 style={{ fontSize: 24, fontWeight: 800, color: "#0F172A", marginBottom: 10 }}>Upload Your DSA Excel File</h2>
-                <p style={{ fontSize: 14, color: "#64748B", maxWidth: 380, lineHeight: 1.7, marginBottom: 28 }}>
-                  Upload the monthly Excel report (same format as always) to generate the newsletter. The app will automatically parse all sheets and populate the visualizations.
+              <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", minHeight: "70vh", textAlign: "center" }}>
+                <div style={{ width: 90, height: 90, borderRadius: "50%", background: "linear-gradient(135deg,#EFF6FF,#DBEAFE)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 36, marginBottom: 20 }}>📊</div>
+                <h2 style={{ fontSize: 22, fontWeight: 800, color: "#0F172A", marginBottom: 8 }}>Upload Your DSA Excel File</h2>
+                <p style={{ fontSize: 13, color: "#64748B", maxWidth: 360, lineHeight: 1.7, marginBottom: 24 }}>
+                  Upload the monthly Excel report to auto-populate all 6 newsletter sections with charts, insights, and targets.
                 </p>
-                <button onClick={() => fileInputRef.current?.click()}
-                  style={{
-                    padding: "14px 32px", borderRadius: 10,
-                    background: "linear-gradient(135deg, #1A3A5C, #0F2744)",
-                    border: "none", color: "#fff", fontSize: 15, fontWeight: 700, cursor: "pointer",
-                    display: "flex", alignItems: "center", gap: 8,
-                  }}>
+                <button onClick={() => fileRef.current?.click()} style={{ padding: "12px 28px", borderRadius: 9, background: "linear-gradient(135deg,#1A3A5C,#0F2744)", border: "none", color: "#fff", fontSize: 14, fontWeight: 700, cursor: "pointer" }}>
                   📂 Upload Excel File
                 </button>
-                <p style={{ fontSize: 12, color: "#94A3B8", marginTop: 16 }}>Supports .xlsx and .xls formats</p>
+                <p style={{ fontSize: 11, color: "#94A3B8", marginTop: 12 }}>Supports .xlsx and .xls formats</p>
               </div>
-            ) : (
-              renderSection()
-            )}
+            ) : renderSection()}
           </div>
         </div>
       </div>
