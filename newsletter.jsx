@@ -978,7 +978,8 @@ export default function Newsletter() {
 
   const handleExport = useCallback(() => {
     setExporting(true);
-    setTimeout(() => { window.print(); setExporting(false); }, 200);
+    // Give React time to render the hidden full-report div before printing
+    setTimeout(() => { window.print(); setExporting(false); }, 600);
   }, []);
 
   const renderSection = () => {
@@ -1001,13 +1002,16 @@ export default function Newsletter() {
         @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap');
         *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
         body { font-family: 'Inter', sans-serif; background: #F1F5F9; }
+        .full-report-print { display: none; }
         @media print {
           .no-print { display: none !important; }
-          .print-wrap { margin-left: 0 !important; }
-          .print-area { padding: 16px !important; background: #fff !important; }
+          .print-wrap { display: none !important; }
+          .full-report-print { display: block !important; }
           body { background: #fff !important; font-size: 11px !important; }
           * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
           @page { margin: 10mm; size: A4 landscape; }
+          .print-section { page-break-after: always; break-after: page; padding: 20px 28px; background: #fff; }
+          .print-section:last-child { page-break-after: avoid; break-after: avoid; }
         }
       `}</style>
 
@@ -1062,6 +1066,89 @@ export default function Newsletter() {
             </button>
           </div>
         </div>
+
+        {/* FULL REPORT — hidden on screen, shown only on print — all 6 sections */}
+        {excelData && (
+          <div className="full-report-print">
+            {/* Cover banner */}
+            <div style={{ background: "linear-gradient(135deg,#1A3A5C,#0F2744)", padding: "28px 36px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div>
+                <div style={{ fontSize: 11, color: "#94A3B8", textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: 6 }}>DSA Performance Newsletter</div>
+                <div style={{ fontSize: 28, fontWeight: 900, color: "#fff" }}>{dsaName}</div>
+                <div style={{ fontSize: 14, color: "#E8A020", marginTop: 4, fontWeight: 600 }}>Q4 FY'26 + Q1 FY'27 — Jan to May 2026 • 6-Month Review</div>
+              </div>
+              <div style={{ textAlign: "right" }}>
+                {BRAND.logo
+                  ? <img src={BRAND.logo} alt="Logo" style={{ height: 48, marginBottom: 8 }} />
+                  : <div style={{ width: 56, height: 56, borderRadius: 12, background: "linear-gradient(135deg,#E8A020,#F59E0B)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 24, fontWeight: 900, color: "#1A3A5C", marginLeft: "auto", marginBottom: 8 }}>U</div>
+                }
+                <div style={{ fontSize: 12, color: "#94A3B8" }}>June 2026 Edition</div>
+                <div style={{ fontSize: 11, color: "#64748B", marginTop: 2 }}>Prepared for: {dsaName}</div>
+              </div>
+            </div>
+
+            {/* Section 1 */}
+            <div className="print-section">
+              <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", background: "#F8FAFC", borderLeft: "4px solid #E8A020", borderRadius: "0 6px 6px 0", marginBottom: 16 }}>
+                <span style={{ fontSize: 14 }}>✉️</span>
+                <span style={{ fontSize: 13, fontWeight: 800, color: "#1A3A5C" }}>Section 1 — From the Leader's Desk</span>
+              </div>
+              <LeadersDeskSection dsaName={dsaName} data={excelData} />
+            </div>
+
+            {/* Section 2 */}
+            <div className="print-section">
+              <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", background: "#F0FDF4", borderLeft: "4px solid #16A34A", borderRadius: "0 6px 6px 0", marginBottom: 16 }}>
+                <span style={{ fontSize: 14 }}>🏆</span>
+                <span style={{ fontSize: 13, fontWeight: 800, color: "#166534" }}>Section 2 — What Went Well</span>
+              </div>
+              <WhatWentWellSection data={excelData} />
+            </div>
+
+            {/* Section 3 */}
+            <div className="print-section">
+              <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", background: "#FFF1F2", borderLeft: "4px solid #DC2626", borderRadius: "0 6px 6px 0", marginBottom: 16 }}>
+                <span style={{ fontSize: 14 }}>⚠️</span>
+                <span style={{ fontSize: 13, fontWeight: 800, color: "#991B1B" }}>Section 3 — What Could Be Better</span>
+              </div>
+              <WhatCouldBeBetterSection data={excelData} />
+            </div>
+
+            {/* Section 4 */}
+            <div className="print-section">
+              <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", background: "#F5F3FF", borderLeft: "4px solid #7C3AED", borderRadius: "0 6px 6px 0", marginBottom: 16 }}>
+                <span style={{ fontSize: 14 }}>📊</span>
+                <span style={{ fontSize: 13, fontWeight: 800, color: "#5B21B6" }}>Section 4 — Disbursal Market Share & Growth</span>
+              </div>
+              <DisbursalMarketSection data={excelData} />
+            </div>
+
+            {/* Section 5 */}
+            <div className="print-section">
+              <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", background: "#EFF6FF", borderLeft: "4px solid #0EA5E9", borderRadius: "0 6px 6px 0", marginBottom: 16 }}>
+                <span style={{ fontSize: 14 }}>🗺️</span>
+                <span style={{ fontSize: 13, fontWeight: 800, color: "#0369A1" }}>Section 5 — Visits, Logins, Disbursals & Locations</span>
+              </div>
+              <OperationsSection data={excelData} />
+            </div>
+
+            {/* Section 6 */}
+            <div className="print-section">
+              <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "8px 12px", background: "#F0FDF4", borderLeft: "4px solid #16A34A", borderRadius: "0 6px 6px 0", marginBottom: 16 }}>
+                <span style={{ fontSize: 14 }}>🎯</span>
+                <span style={{ fontSize: 13, fontWeight: 800, color: "#166534" }}>Section 6 — Goals for June & FY'27 Outlook</span>
+              </div>
+              <GoalsSection data={excelData} />
+            </div>
+
+            {/* Footer */}
+            <div style={{ padding: "16px 28px", background: "#0F2744", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div style={{ fontSize: 11, color: "#64748B" }}>Confidential — For internal use only</div>
+              <div style={{ fontSize: 11, color: "#94A3B8" }}>{dsaName} • June 2026 Newsletter • Q4 FY'26 + Q1 FY'27</div>
+              <div style={{ fontSize: 11, color: "#64748B" }}>Prepared by: Business Intelligence Team</div>
+            </div>
+          </div>
+        )}
 
         {/* MAIN */}
         <div className="print-wrap" style={{ marginLeft: 220, flex: 1 }}>
